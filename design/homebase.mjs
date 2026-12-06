@@ -47,6 +47,24 @@ const MAJOR = {
 export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode = 'config' }) {
   const style = clone(base);
   const C = T.color, F = T.font, R = C.road;
+  const B = C.boundary || {};
+  const num = (value, fallback) => { const n = Number(value); return Number.isFinite(n) ? n : fallback; };
+  const px = (n) => +n.toFixed(2);
+  const lineSpec = (id) => T.line?.[id] || {};
+  const scaleOf = (id, key = 'width') => { const n = num(lineSpec(id)[key], 1); return n > 0 ? n : 1; };
+  const opacityOf = (id) => { const n = num(lineSpec(id).opacity, 1); return n < 0 ? 0 : Math.min(n, 1); };
+  const labelOf = (id) => T.label?.[id] || {};
+  const fontStack = (id, fallback) => F[labelOf(id).font] || F[fallback];
+  const schema = clone(SCHEMA);
+  const gridToken = T.grid || {};
+  if (gridToken.imperial?.spacing != null) schema.gridImperialSpacing.default = gridToken.imperial.spacing;
+  if (gridToken.usng?.spacing != null) schema.gridUSNGSpacing.default = gridToken.usng.spacing;
+  if (gridToken.usng?.labelFormat) schema.gridUSNGLabelFormat.default = gridToken.usng.labelFormat;
+  if (gridToken.latlon?.spacing != null) schema.gridLatLonSpacing.default = gridToken.latlon.spacing;
+  if (T.boundary?.township) schema.showTownshipLabels.default = T.boundary.township.visible === true;
+  if (T.boundary?.county) schema.showCountyLines.default = T.boundary.county.visible !== false;
+  if (T.boundary?.municipal) schema.showMunicipalLines.default = T.boundary.municipal.visible !== false;
+  if (T.label?.elevation && T.label.elevation.visible != null) schema.showElevationPoints.default = T.label.elevation.visible !== false;
   const cfg = (k) => ['config', k];
   const visibleIf = (k) => ['case', cfg(k), 'visible', 'none'];
   const byId = new Map(style.layers.map((l) => [l.id, l]));
@@ -72,7 +90,7 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
   style.sprite = provider.sprite;
   style.glyphs = provider.glyphs;
   style.metadata = { ...(style.metadata || {}), 'homebase:version': provider.version, 'homebase:generated': 'scripts/build.mjs — do not edit in Studio' };
-  if (mode === 'config') style.schema = SCHEMA;
+  if (mode === 'config') style.schema = schema;
 
   // ---------- Sources (ids are abstract; URLs come from the provider file) ----------
   for (const [id, def] of Object.entries(provider.sources)) style.sources[id] = def;
@@ -102,6 +120,10 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
   layout(['water-shadow', 'waterway-shadow'], 'visibility', 'none');
   paint('building', 'fill-color', C.building);
   paint('building', 'fill-outline-color', C.buildingLine);
+  const buildingOpacity = num(T.terrain?.buildingOpacity, 1);
+  if (buildingOpacity !== 1 && has('building')) {
+    paint('building', 'fill-opacity', ['*', L('building').paint['fill-opacity'], buildingOpacity]);
+  }
   paint('building-underground', 'fill-color', C.urban);
 
   // ---------- Topography ----------
@@ -113,7 +135,7 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
     paint: {
       // Strong enough to read Michigan's low relief and the Rockies, then eased back
       // where roads and labels take over.
-      'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 0, 0.48, 6, 0.42, 11, 0.32, 15, 0.22],
+      'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 0, +(0.48 * num(T.terrain?.hillshade, 1)).toFixed(3), 6, +(0.42 * num(T.terrain?.hillshade, 1)).toFixed(3), 11, +(0.32 * num(T.terrain?.hillshade, 1)).toFixed(3), 15, +(0.22 * num(T.terrain?.hillshade, 1)).toFixed(3)],
       'hillshade-shadow-color': C.hillshadeShadow,
       'hillshade-highlight-color': C.hillshadeHighlight,
       'hillshade-accent-color': C.hillshadeAccent,
@@ -125,23 +147,26 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
   const isIndex = ['match', ['get', 'index'], [5, 10], true, false];
   L('contour-line').filter = ['all', ['!=', ['get', 'index'], -1], ['!', isIndex]];
   layout('contour-line', 'visibility', visibleIf('showContours'));
+  const minorContour = num(T.contour?.minorWidth, 1) > 0 ? num(T.contour?.minorWidth, 1) : 1;
+  const majorContour = num(T.contour?.majorWidth, 1) > 0 ? num(T.contour?.majorWidth, 1) : 1;
+  const contourOpacity = num(T.contour?.opacity, 1);
   paint('contour-line', 'line-color', C.contour);
-  paint('contour-line', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 13, 0.45, 15, 0.62]);
-  paint('contour-line', 'line-width', ['interpolate', ['linear'], ['zoom'], 13, 0.4, 16, 0.7]);
+  paint('contour-line', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 13, +(0.45 * contourOpacity).toFixed(3), 15, +(0.62 * contourOpacity).toFixed(3)]);
+  paint('contour-line', 'line-width', ['interpolate', ['linear'], ['zoom'], 13, +(0.4 * minorContour).toFixed(3), 16, +(0.7 * minorContour).toFixed(3)]);
   insertAbove('contour-line', {
     id: 'hb-contour-index', type: 'line', source: L('contour-line').source, 'source-layer': 'contour', metadata: group('Terrain, land'),
     // Regional view (z10–11) shows only 10th contours; local views show every index contour.
     filter: ['step', ['zoom'], ['==', ['get', 'index'], 10], 11.5, isIndex],
     layout: { visibility: visibleIf('showContours'), 'line-join': 'round' },
     paint: { 'line-color': C.contourIndex,
-      'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.7, 13, 0.85, 16, 0.95],
-      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.9, 13, 1.25, 16, 1.8] },
+      'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, +(0.7 * contourOpacity).toFixed(3), 13, +(0.85 * contourOpacity).toFixed(3), 16, +(0.95 * contourOpacity).toFixed(3)],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, +(0.9 * majorContour).toFixed(3), 13, +(1.25 * majorContour).toFixed(3), 16, +(1.8 * majorContour).toFixed(3)] },
   });
   // Elevation labels in feet, converted from the source's metres (no interval is invented:
   // each label is the converted elevation of a contour that exists in terrain-v2).
   const feet = ['round', ['*', ['to-number', ['get', 'ele']], T.units.metersToFeet]];
   layout('contour-label', 'text-field', ['concat', ['number-format', feet, { locale: 'en-US' }], ' ft']);
-  layout('contour-label', 'visibility', visibleIf('showContours'));
+  layout('contour-label', 'visibility', T.contour?.labels === false ? 'none' : visibleIf('showContours'));
   L('contour-label').filter = ['step', ['zoom'], ['==', ['get', 'index'], 10], 14, isIndex];
   layout('contour-label', 'text-font', F.regular);
   layout('contour-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 11, T.size.contour, 16, T.size.contour + 2]);
@@ -171,7 +196,7 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
     ['in', 'us-state', shieldBeta], R.stateHighway,
     ['any', ['in', 'business', shield], ['in', 'business', shieldBeta]], R.primary,
     ['match', ['get', 'class'], ['motorway', 'motorway_link'], R.interstate, ['trunk', 'trunk_link'], R.usHighway, ['primary', 'primary_link'], R.primary, R.secondary]];
-  const minor = (lowTint, from, to) => ['interpolate', ['linear'], ['zoom'], from, ['case', unpaved, R.unpaved, lowTint], to, ['case', unpaved, R.unpaved, R.secondary]];
+  const fadeTo = (lowTint, from, to, high) => ['interpolate', ['linear'], ['zoom'], from, ['case', unpaved, R.unpaved, lowTint], to, ['case', unpaved, R.unpaved, high]];
   const majorIds = ['road-motorway-trunk', 'road-primary', 'road-major-link', 'bridge-motorway-trunk', 'bridge-motorway-trunk-2', 'bridge-primary',
     'bridge-major-link', 'bridge-major-link-2', 'tunnel-motorway-trunk', 'tunnel-primary', 'tunnel-major-link'];
   const secIds = ['road-secondary-tertiary', 'bridge-secondary-tertiary', 'tunnel-secondary-tertiary'];
@@ -179,28 +204,30 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
     'bridge-minor-link', 'bridge-construction', 'tunnel-street', 'tunnel-street-low', 'tunnel-minor', 'tunnel-minor-link', 'tunnel-construction'];
   const caseIds = style.layers.filter((l) => /^(road|bridge|tunnel)-.*-case$/.test(l.id) && !/pedestrian/.test(l.id)).map((l) => l.id);
   paint(majorIds, 'line-color', route);
-  paint(secIds, 'line-color', minor(R.lowZoomMinor, 9, 12));
-  paint(streetIds.filter((i) => !/construction/.test(i)), 'line-color', minor(R.lowZoomStreet, 11, 14));
+  paint(secIds, 'line-color', fadeTo(R.lowZoomMinor, 9, 12, R.county || R.secondary));
+  paint(streetIds.filter((i) => !/construction/.test(i)), 'line-color', fadeTo(R.lowZoomStreet, 11, 14, R.residential));
   paint(caseIds, 'line-color', ['case', unpaved, 'rgba(0,0,0,0)',
-    ['match', ['get', 'class'], ['motorway', 'trunk', 'motorway_link', 'trunk_link'], R.caseMajor, ['primary', 'primary_link'], R.casePrimary, R.caseMinor]]);
+    ['match', ['get', 'class'], ['motorway', 'motorway_link'], R.caseInterstate || R.caseMajor, ['trunk', 'trunk_link'], R.caseUs || R.caseMajor,
+      ['primary', 'primary_link'], ['case', ['in', 'us-state', shieldBeta], R.caseState || R.casePrimary, R.casePrimary],
+      ['secondary', 'tertiary'], R.caseCounty || R.caseMinor, R.caseResidential || R.caseMinor]]);
   paint(['tunnel-motorway-trunk', 'tunnel-primary', 'tunnel-major-link', 'tunnel-secondary-tertiary'], 'line-opacity', 0.55);
   // Linear stops, not an exponential run from 0 px to a street-scale width. The Outdoors
   // exponential keeps secondary and local roads under a pixel until nearly zoom 18.
   const w = (stops) => ['interpolate', ['linear'], ['zoom'], ...stops];
   // `zoom` is only legal as the input of a top-level interpolate, so the class choice sits inside each stop.
-  const highwayW = w([4, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 1.15, 0.75],
-    6, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 1.9, 1.25],
-    8, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 2.7, 1.9],
-    10, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 3.7, 2.7],
-    12, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 5.1, 3.8],
-    14, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 7.4, 5.4],
-    16, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 11, 8],
-    18, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 18, 14]]);
-  const primaryW = w([6, 0.85, 8, 1.35, 10, 2, 12, 3, 14, 4.4, 16, 6.6, 18, 11]);
-  const linkW = w([12, 1.3, 14, 2.4, 16, 4, 18, 8]);
-  const arterialW = w([9, 0.7, 11, 1.15, 13, 1.9, 15, 3.1, 18, 7]);
-  const streetW = w([13, 0.45, 14, 0.95, 16, 1.9, 18, 4.2]);
-  const serviceW = w([14, 0.45, 16, 1.15, 18, 2.8]);
+  const iw = scaleOf('interstate'), uw = scaleOf('usHighway');
+  const highwayStop = (motorwayPx, trunkPx) => ['match', ['get', 'class'], ['motorway', 'motorway_link'], +(motorwayPx * iw).toFixed(3), +(trunkPx * uw).toFixed(3)];
+  const highwayW = w([4, highwayStop(1.15, 0.75), 6, highwayStop(1.9, 1.25), 8, highwayStop(2.7, 1.9), 10, highwayStop(3.7, 2.7),
+    12, highwayStop(5.1, 3.8), 14, highwayStop(7.4, 5.4), 16, highwayStop(11, 8), 18, highwayStop(18, 14)]);
+  const sw = scaleOf('stateHighway'), pw = scaleOf('primary');
+  const primaryStop = (px) => ['case', ['in', 'us-state', shieldBeta], +(px * sw).toFixed(3), +(px * pw).toFixed(3)];
+  const primaryW = w([6, primaryStop(0.85), 8, primaryStop(1.35), 10, primaryStop(2), 12, primaryStop(3), 14, primaryStop(4.4), 16, primaryStop(6.6), 18, primaryStop(11)]);
+  const linkW = w([12, primaryStop(1.3), 14, primaryStop(2.4), 16, primaryStop(4), 18, primaryStop(8)]);
+  const cw = scaleOf('county');
+  const arterialW = w([9, +(0.7 * cw).toFixed(3), 11, +(1.15 * cw).toFixed(3), 13, +(1.9 * cw).toFixed(3), 15, +(3.1 * cw).toFixed(3), 18, +(7 * cw).toFixed(3)]);
+  const rw = scaleOf('residential');
+  const streetW = w([13, +(0.45 * rw).toFixed(3), 14, +(0.95 * rw).toFixed(3), 16, +(1.9 * rw).toFixed(3), 18, +(4.2 * rw).toFixed(3)]);
+  const serviceW = w([14, +(0.45 * rw).toFixed(3), 16, +(1.15 * rw).toFixed(3), 18, +(2.8 * rw).toFixed(3)]);
   const withCase = (ids, width) => {
     for (const id of ids) {
       if (!has(id)) continue;
@@ -214,10 +241,18 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
   withCase(['road-secondary-tertiary', 'bridge-secondary-tertiary', 'tunnel-secondary-tertiary'], arterialW);
   withCase(['road-street', 'road-street-low', 'bridge-street', 'bridge-street-low', 'tunnel-street', 'tunnel-street-low'], streetW);
   withCase(['road-minor', 'road-minor-link', 'bridge-minor', 'bridge-minor-link', 'tunnel-minor', 'tunnel-minor-link'], serviceW);
-  paint(caseIds, 'line-width', w([6, 0.4, 10, 0.65, 14, 1, 18, 1.4]));
+  const caseStop = (px) => ['case',
+    ['match', ['get', 'class'], ['motorway', 'motorway_link'], true, false], +(px * scaleOf('interstate', 'casingWidth')).toFixed(3),
+    ['match', ['get', 'class'], ['trunk', 'trunk_link'], true, false], +(px * scaleOf('usHighway', 'casingWidth')).toFixed(3),
+    ['in', 'us-state', shieldBeta], +(px * scaleOf('stateHighway', 'casingWidth')).toFixed(3),
+    ['match', ['get', 'class'], ['primary', 'primary_link'], true, false], +(px * scaleOf('primary', 'casingWidth')).toFixed(3),
+    ['match', ['get', 'class'], ['secondary', 'tertiary'], true, false], +(px * scaleOf('county', 'casingWidth')).toFixed(3),
+    +(px * scaleOf('residential', 'casingWidth')).toFixed(3)];
+  paint(caseIds, 'line-width', w([6, caseStop(0.4), 10, caseStop(0.65), 14, caseStop(1), 18, caseStop(1.4)]));
   // Residential streets stay off through regional scales. street-low would otherwise appear at z11.
   for (const id of ['road-street-low', 'road-street-low-case', 'bridge-street-low', 'tunnel-street-low']) if (has(id)) L(id).minzoom = 13;
-  paint(['road-street-low', 'bridge-street-low', 'tunnel-street-low', 'road-street-low-case'], 'line-opacity', ['step', ['zoom'], 0, 14, 1]);
+  const streetZoom = num(lineSpec('residential').minzoom, 14);
+  paint(['road-street-low', 'bridge-street-low', 'tunnel-street-low', 'road-street-low-case'], 'line-opacity', ['step', ['zoom'], 0, streetZoom, opacityOf('residential')]);
   if (has('road-primary-case')) L('road-primary-case').minzoom = 6;
   if (has('road-secondary-tertiary-case')) L('road-secondary-tertiary-case').minzoom = 9;
   // Unpaved roads get a dedicated dashed layer; the solid surface layers skip them from z12.
@@ -229,16 +264,53 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
     filter: ['all', unpaved, ['match', ['get', 'class'], ['track', 'secondary', 'tertiary', 'street', 'street_limited', 'service'], true, false],
       ['match', ['get', 'structure'], ['none', 'ford'], true, false], ['==', ['geometry-type'], 'LineString']],
     layout: { 'line-join': 'round' },
-    paint: { 'line-color': R.unpaved, 'line-dasharray': ['literal', [3, 1.5]],
-      'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 12, 0.8, 14, 1.5, 16, 2.5, 18, 5, 22, 40] },
+    paint: { 'line-color': R.unpaved, 'line-dasharray': ['literal', [3, 1.5]], 'line-opacity': opacityOf('unpaved'),
+      'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 12, +(0.8 * scaleOf('unpaved')).toFixed(3), 14, +(1.5 * scaleOf('unpaved')).toFixed(3), 16, +(2.5 * scaleOf('unpaved')).toFixed(3), 18, +(5 * scaleOf('unpaved')).toFixed(3), 22, +(40 * scaleOf('unpaved')).toFixed(3)] },
   });
   // Rail, trails, ferries
   paint(['road-rail', 'bridge-rail', 'road-rail-tracks', 'bridge-rail-tracks'], 'line-color', C.rail);
-  paint(['road-rail', 'bridge-rail'], 'line-width', ['interpolate', ['exponential', 1.5], ['zoom'], 11, 0.6, 13, 0.8, 20, 2]);
-  paint(['road-rail-tracks', 'bridge-rail-tracks'], 'line-width', ['interpolate', ['exponential', 1.5], ['zoom'], 13, 3.5, 20, 8]);
+  paint(['road-rail', 'bridge-rail'], 'line-width', ['interpolate', ['exponential', 1.5], ['zoom'], 11, +(0.6 * scaleOf('rail')).toFixed(3), 13, +(0.8 * scaleOf('rail')).toFixed(3), 20, +(2 * scaleOf('rail')).toFixed(3)]);
+  paint(['road-rail', 'bridge-rail', 'road-rail-tracks', 'bridge-rail-tracks'], 'line-opacity', opacityOf('rail'));
+  paint(['road-rail-tracks', 'bridge-rail-tracks'], 'line-width', ['interpolate', ['exponential', 1.5], ['zoom'], 13, +(3.5 * scaleOf('rail')).toFixed(3), 20, +(8 * scaleOf('rail')).toFixed(3)]);
   paint(['road-rail-tracks', 'bridge-rail-tracks'], 'line-dasharray', ['literal', [0.12, 8]]);
   paint(['road-path-trail', 'bridge-path-trail', 'tunnel-path-trail'], 'line-color', C.trail);
-  paint(['road-path-trail', 'bridge-path-trail', 'tunnel-path-trail'], 'line-width', w([12, 0.7, 14, 1.05, 16, 1.6, 18, 2.4]));
+  paint(['road-path-trail', 'bridge-path-trail', 'tunnel-path-trail'], 'line-width', w([12, +(0.7 * scaleOf('trail')).toFixed(3), 14, +(1.05 * scaleOf('trail')).toFixed(3), 16, +(1.6 * scaleOf('trail')).toFixed(3), 18, +(2.4 * scaleOf('trail')).toFixed(3)]));
+  paint(['road-path-trail', 'bridge-path-trail', 'tunnel-path-trail'], 'line-opacity', opacityOf('trail'));
+  const gate = (id, classes) => {
+    const spec = lineSpec(id);
+    const clause = ['all',
+      spec.visible === false ? false : true,
+      ['>=', ['zoom'], num(spec.minzoom, 0)],
+      ['<', ['zoom'], num(spec.maxzoom, 24)]];
+    if (classes) clause.splice(1, 0, ['match', ['get', 'class'], classes, true, false]);
+    return clause;
+  };
+  const highwayGate = ['any', gate('interstate', ['motorway', 'motorway_link']), gate('usHighway', ['trunk', 'trunk_link'])];
+  const primaryGate = ['any',
+    ['all', ['in', 'us-state', shieldBeta], gate('stateHighway')],
+    ['all', ['!', ['in', 'us-state', shieldBeta]], gate('primary')]];
+  const countyGate = gate('county');
+  const streetGate = gate('residential');
+  const gateLayers = (ids, expression) => { for (const id of ids) if (has(id)) andFilter(id, expression); };
+  gateLayers(['road-motorway-trunk', 'road-motorway-trunk-case', 'bridge-motorway-trunk', 'bridge-motorway-trunk-case', 'bridge-motorway-trunk-2', 'bridge-motorway-trunk-2-case', 'tunnel-motorway-trunk', 'tunnel-motorway-trunk-case'], highwayGate);
+  gateLayers(['road-primary', 'road-primary-case', 'bridge-primary', 'bridge-primary-case', 'tunnel-primary', 'tunnel-primary-case', 'road-major-link', 'road-major-link-case', 'bridge-major-link', 'bridge-major-link-case', 'bridge-major-link-2', 'tunnel-major-link', 'tunnel-major-link-case'], primaryGate);
+  gateLayers(['road-secondary-tertiary', 'road-secondary-tertiary-case', 'bridge-secondary-tertiary', 'bridge-secondary-tertiary-case', 'tunnel-secondary-tertiary', 'tunnel-secondary-tertiary-case'], countyGate);
+  gateLayers(['road-street', 'road-street-case', 'road-street-low', 'road-street-low-case', 'bridge-street', 'bridge-street-case', 'bridge-street-low', 'tunnel-street', 'tunnel-street-case', 'tunnel-street-low', 'road-minor', 'road-minor-case', 'road-minor-link', 'bridge-minor', 'bridge-minor-link', 'tunnel-minor', 'tunnel-minor-link'], streetGate);
+  const hwOpacity = (tunnel) => {
+    const expr = ['case', ['match', ['get', 'class'], ['motorway', 'motorway_link'], true, false], opacityOf('interstate'), opacityOf('usHighway')];
+    return tunnel ? ['*', expr, 0.55] : expr;
+  };
+  const primaryOpacity = (tunnel) => {
+    const expr = ['case', ['in', 'us-state', shieldBeta], opacityOf('stateHighway'), opacityOf('primary')];
+    return tunnel ? ['*', expr, 0.55] : expr;
+  };
+  paint(['road-motorway-trunk', 'bridge-motorway-trunk', 'bridge-motorway-trunk-2'], 'line-opacity', hwOpacity(false));
+  paint(['tunnel-motorway-trunk'], 'line-opacity', hwOpacity(true));
+  paint(['road-primary', 'bridge-primary', 'road-major-link', 'bridge-major-link', 'bridge-major-link-2'], 'line-opacity', primaryOpacity(false));
+  paint(['tunnel-primary', 'tunnel-major-link'], 'line-opacity', primaryOpacity(true));
+  paint(['road-secondary-tertiary', 'bridge-secondary-tertiary'], 'line-opacity', opacityOf('county'));
+  paint('tunnel-secondary-tertiary', 'line-opacity', ['*', opacityOf('county'), 0.55]);
+  paint(['road-street', 'bridge-street', 'tunnel-street', 'road-minor', 'road-minor-link', 'bridge-minor', 'bridge-minor-link', 'tunnel-minor', 'tunnel-minor-link'], 'line-opacity', opacityOf('residential'));
   paint(['road-path', 'road-path-cycleway-piste', 'road-pedestrian', 'road-steps', 'bridge-path', 'bridge-path-cycleway-piste', 'bridge-pedestrian', 'bridge-steps',
     'tunnel-path', 'tunnel-path-cycleway-piste', 'tunnel-pedestrian', 'tunnel-steps'], 'line-color', C.path);
   paint(['road-path', 'road-path-cycleway-piste', 'bridge-path', 'bridge-path-cycleway-piste', 'tunnel-path', 'tunnel-path-cycleway-piste'], 'line-width', w([14, 0.55, 16, 0.95, 18, 1.7]));
@@ -248,15 +320,15 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
   // Road labels
   const majorClass = ['motorway', 'trunk', 'primary'];
   const namedClass = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'];
-  paint('road-label', 'text-color', ['match', ['get', 'class'], majorClass, C.text1, C.text2]);
-  paint('road-label', 'text-halo-color', C.halo);
-  paint('road-label', 'text-halo-width', 1.5);
+  paint('road-label', 'text-color', ['match', ['get', 'class'], namedClass, labelOf('highway').color || C.text1, labelOf('street').color || C.text2]);
+  paint('road-label', 'text-halo-color', labelOf('highway').halo || C.halo);
+  paint('road-label', 'text-halo-width', num(labelOf('highway').haloWidth, 1.5));
   paint('road-label', 'text-halo-blur', 0);
   // Highway and arterial names from the layer's own minzoom (10). Residential names wait until street scale.
   paint('road-label', 'text-opacity', ['step', ['zoom'],
     ['match', ['get', 'class'], namedClass, 1, 0],
-    14, 1]);
-  layout('road-label', 'text-font', ['match', ['get', 'class'], [...majorClass, 'secondary', 'tertiary'], ['literal', F.medium], ['literal', F.regular]]);
+    num(labelOf('street').minzoom, 14), 1]);
+  layout('road-label', 'text-font', ['match', ['get', 'class'], [...majorClass, 'secondary', 'tertiary'], ['literal', fontStack('highway', 'medium')], ['literal', fontStack('street', 'regular')]]);
   layout('road-label', 'symbol-spacing', 320);
   layout('road-label', 'text-size', ['interpolate', ['linear'], ['zoom'],
     10, ['match', ['get', 'class'], namedClass, T.size.highway, T.size.localRoad - 1],
@@ -271,48 +343,59 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
   paint(['path-pedestrian-label', 'ferry-aerialway-label'], 'text-halo-blur', 0);
 
   // ---------- Administrative boundaries (basemap: international, state) ----------
-  paint(['admin-0-boundary', 'admin-0-boundary-disputed'], 'line-color', C.adminStrong);
-  paint('admin-0-boundary', 'line-width', ['interpolate', ['linear'], ['zoom'], 3, 1.1, 8, 2, 14, 3]);
+  const boundaryWidth = (id) => { const n = num(T.boundary?.[id]?.width, 1); return n > 0 ? n : 1; };
+  const boundaryOpacity = (id) => { const n = num(T.boundary?.[id]?.opacity, 1); return n < 0 ? 0 : Math.min(n, 1); };
+  paint(['admin-0-boundary', 'admin-0-boundary-disputed'], 'line-color', B.international || C.adminStrong);
+  paint('admin-0-boundary', 'line-width', ['interpolate', ['linear'], ['zoom'], 3, +(1.1 * boundaryWidth('international')).toFixed(3), 8, +(2 * boundaryWidth('international')).toFixed(3), 14, +(3 * boundaryWidth('international')).toFixed(3)]);
+  paint('admin-0-boundary', 'line-opacity', boundaryOpacity('international'));
   paint('admin-0-boundary', 'line-dasharray', ['literal', [8, 2, 1.5, 2]]);
   paint(['admin-0-boundary-bg', 'admin-1-boundary-bg'], 'line-color', C.adminHalo);
-  paint('admin-1-boundary', 'line-color', C.adminStrong);
-  paint('admin-1-boundary', 'line-width', ['interpolate', ['linear'], ['zoom'], 3, 0.8, 7, 1.5, 12, 2.1]);
+  paint('admin-1-boundary', 'line-color', B.state || C.adminStrong);
+  paint('admin-1-boundary', 'line-width', ['interpolate', ['linear'], ['zoom'], 3, +(0.8 * boundaryWidth('state')).toFixed(3), 7, +(1.5 * boundaryWidth('state')).toFixed(3), 12, +(2.1 * boundaryWidth('state')).toFixed(3)]);
+  paint('admin-1-boundary', 'line-opacity', boundaryOpacity('state'));
   paint('admin-1-boundary', 'line-dasharray', ['literal', [7, 2.5]]);
   // County and municipal boundaries: dedicated layers on the Census boundaries tileset.
   insertBelow('admin-1-boundary-bg',
     { id: 'hb-municipal-line', type: 'line', source: 'hb-boundaries', 'source-layer': 'municipal_lines', metadata: group('Administrative boundaries, admin'),
       layout: { visibility: visibleIf('showMunicipalLines'), 'line-join': 'round' },
-      paint: { 'line-color': C.admin, 'line-dasharray': ['literal', [0.6, 1.6]],
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.55, 14, 0.9],
-        'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.65, 14, 0.85] } },
+      paint: { 'line-color': B.municipal || C.admin, 'line-dasharray': ['literal', [0.6, 1.6]],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, +(0.55 * boundaryWidth('municipal')).toFixed(3), 14, +(0.9 * boundaryWidth('municipal')).toFixed(3)],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, +(0.65 * boundaryOpacity('municipal')).toFixed(3), 14, +(0.85 * boundaryOpacity('municipal')).toFixed(3)] } },
     { id: 'hb-county-line', type: 'line', source: 'hb-boundaries', 'source-layer': 'county_lines', metadata: group('Administrative boundaries, admin'),
       layout: { visibility: visibleIf('showCountyLines'), 'line-join': 'round' },
-      paint: { 'line-color': C.admin, 'line-dasharray': ['literal', [2.2, 1.6]],
-        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.55, 10, 0.85, 14, 1.15],
-        'line-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0, 6.6, 0.8, 12, 0.9] } });
+      paint: { 'line-color': B.county || C.admin, 'line-dasharray': ['literal', [2.2, 1.6]],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 6, +(0.55 * boundaryWidth('county')).toFixed(3), 10, +(0.85 * boundaryWidth('county')).toFixed(3), 14, +(1.15 * boundaryWidth('county')).toFixed(3)],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0, 6.6, +(0.8 * boundaryOpacity('county')).toFixed(3), 12, +(0.9 * boundaryOpacity('county')).toFixed(3)] } });
 
   // ---------- Place & natural labels ----------
   const sr = ['coalesce', ['get', 'symbolrank'], 16];
   paint(['continent-label', 'country-label'], 'text-color', C.text1);
   layout('country-label', 'text-font', F.medium);
-  paint('state-label', 'text-color', C.stateText);
+  const stateScale = num(T.size.state, 24) / 24;
+  paint('state-label', 'text-color', labelOf('state').color || C.stateText);
   paint('state-label', 'text-opacity', ['interpolate', ['linear'], ['zoom'], 3, 0.92, 7, 0.82, 8.6, 0]);
-  layout('state-label', 'text-font', F.bold);
+  layout('state-label', 'text-font', fontStack('state', 'bold'));
   layout('state-label', 'text-transform', 'uppercase');
-  layout('state-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 3, 11, 5, 15, 7, 19, 8.5, T.size.state]);
+  layout('state-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 3, px(11 * stateScale), 5, px(15 * stateScale), 7, px(19 * stateScale), 8.5, px(24 * stateScale)]);
   layout('state-label', 'text-letter-spacing', 0.14);
   // Outdoors drops city labels at z15 and towns at z13. Keep them through street scale.
   L('settlement-major-label').maxzoom = 22;
   L('settlement-minor-label').maxzoom = 18;
   L('settlement-subdivision-label').maxzoom = 17;
-  layout('settlement-major-label', 'text-font', ['step', sr, ['literal', F.bold], 8, ['literal', F.medium]]);
+  const cityScale = num(T.size.city, 14) / 14;
+  const townScale = num(T.size.town, 12) / 12;
+  const villageScale = num(T.size.village, 11) / 11;
+  layout('settlement-major-label', 'text-font', ['step', sr, ['literal', fontStack('city', 'bold')], 11, ['literal', fontStack('town', 'medium')]]);
   layout('settlement-major-label', 'text-size', ['interpolate', ['linear'], ['zoom'],
-    4, ['step', sr, 13, 8, 11], 8, ['step', sr, T.size.majorCity, 8, T.size.city, 11, T.size.town],
-    12, ['step', sr, 20, 8, 16, 11, 14], 16, ['step', sr, 22, 8, 18, 11, 16]]);
-  layout('settlement-minor-label', 'text-font', ['step', sr, ['literal', F.medium], 13, ['literal', F.regular]]);
+    4, ['step', sr, px(13 * cityScale), 8, px(11 * cityScale)],
+    8, ['step', sr, px(18 * cityScale), 8, px(14 * cityScale), 11, px(12 * townScale)],
+    12, ['step', sr, px(20 * cityScale), 8, px(16 * cityScale), 11, px(14 * townScale)],
+    16, ['step', sr, px(22 * cityScale), 8, px(18 * cityScale), 11, px(16 * townScale)]]);
+  layout('settlement-minor-label', 'text-font', ['step', sr, ['literal', fontStack('town', 'medium')], 13, ['literal', fontStack('village', 'regular')]]);
   layout('settlement-minor-label', 'text-size', ['interpolate', ['linear'], ['zoom'],
-    6, ['step', sr, T.size.town, 11, T.size.village, 13, 10], 10, ['step', sr, 13, 11, T.size.town, 13, T.size.village],
-    14, ['step', sr, 16, 11, 14, 13, 13]]);
+    6, ['step', sr, px(12 * townScale), 11, px(11 * villageScale), 13, px(10 * villageScale)],
+    10, ['step', sr, px(13 * townScale), 11, px(12 * townScale), 13, px(11 * villageScale)],
+    14, ['step', sr, px(16 * townScale), 11, px(14 * townScale), 13, px(13 * villageScale)]]);
   paint('settlement-major-label', 'text-color', C.text1);
   paint('settlement-minor-label', 'text-color', ['step', sr, C.text1, 13, C.text2]);
   paint('settlement-subdivision-label', 'text-color', C.text2);
@@ -325,13 +408,15 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
   paint(['water-point-label', 'water-line-label', 'waterway-label'], 'text-halo-color', C.waterHalo);
   paint(['water-point-label', 'water-line-label', 'waterway-label'], 'text-halo-width', 1.5);
   paint(['water-point-label', 'water-line-label', 'waterway-label'], 'text-halo-blur', 0);
-  layout(['water-point-label', 'water-line-label', 'waterway-label'], 'text-font', F.italic);
-  layout('water-point-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 3, 12, 6, 14, 10, 15, 14, 17]);
-  layout('water-line-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 4, 11, 8, 13, 12, 15]);
-  layout('waterway-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 13, T.size.water, 18, T.size.water + 2]);
-  layout('natural-line-label', 'text-font', F.italic);
-  layout('natural-point-label', 'text-font', F.medium);
-  layout('natural-line-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 5, 11, 10, 13, 14, 15]);
+  const waterScale = num(T.size.water, 12) / 12;
+  const featureScale = num(T.size.feature, 12) / 12;
+  layout(['water-point-label', 'water-line-label', 'waterway-label'], 'text-font', fontStack('waterway', 'italic'));
+  layout('water-point-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 3, px(12 * waterScale), 6, px(14 * waterScale), 10, px(15 * waterScale), 14, px(17 * waterScale)]);
+  layout('water-line-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 4, px(11 * waterScale), 8, px(13 * waterScale), 12, px(15 * waterScale)]);
+  layout('waterway-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 13, px(12 * waterScale), 18, px(14 * waterScale)]);
+  layout('natural-line-label', 'text-font', fontStack('feature', 'italic'));
+  layout('natural-point-label', 'text-font', fontStack('feature', 'medium'));
+  layout('natural-line-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 5, px(11 * featureScale), 10, px(13 * featureScale), 14, px(15 * featureScale)]);
   // County and township labels (Census), below settlement labels in collision priority.
   insertBelow('settlement-subdivision-label',
     { id: 'hb-township-label', type: 'symbol', source: 'hb-boundaries', 'source-layer': 'township_labels', metadata: group('Place labels, place-labels'),
@@ -350,14 +435,31 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
   // Airports use airport-label (icon + name). poi-label keeps the other essential services.
   // The Outdoors filter hides low filterrank until z16+, and its icon-opacity hides the
   // most important sizeranks, so both are replaced.
-  const emergencyMaki = ['hospital', 'police', 'fire-station', 'shelter'];
+  const poiOn = (key) => T.poi?.[key] !== false;
+  const emergencyMaki = [
+    poiOn('hospital') ? 'hospital' : null,
+    poiOn('police') ? 'police' : null,
+    poiOn('fire') ? 'fire-station' : null,
+    poiOn('shelter') ? 'shelter' : null,
+  ].filter(Boolean);
+  const civicMaki = [
+    poiOn('pharmacy') ? 'pharmacy' : null,
+    poiOn('fuel') ? 'fuel' : null,
+    poiOn('grocery') ? 'grocery' : null,
+    poiOn('campground') ? 'campsite' : null,
+  ].filter(Boolean);
+  const parkMaki = poiOn('park') ? ['park'] : [];
+  const poiFilter = ['any'];
+  if (emergencyMaki.length) poiFilter.push(['match', ['get', 'maki'], emergencyMaki, true, false]);
+  if (civicMaki.length) poiFilter.push(['all', ['>=', ['zoom'], 13], ['match', ['get', 'maki'], civicMaki, true, false]]);
+  if (parkMaki.length || poiOn('trailhead')) {
+    const late = ['any'];
+    if (parkMaki.length) late.push(['match', ['get', 'maki'], parkMaki, true, false]);
+    if (poiOn('trailhead')) late.push(['match', ['get', 'type'], ['Trailhead', 'Trail Head', 'Ranger Station'], true, false]);
+    poiFilter.push(['all', ['>=', ['zoom'], 14], late]);
+  }
   L('poi-label').minzoom = 12;
-  L('poi-label').filter = ['any',
-    ['match', ['get', 'maki'], emergencyMaki, true, false],
-    ['all', ['>=', ['zoom'], 13], ['match', ['get', 'maki'], ['doctor', 'pharmacy', 'fuel', 'charging-station', 'drinking-water', 'water', 'campsite', 'grocery', 'town-hall'], true, false]],
-    ['all', ['>=', ['zoom'], 14], ['any',
-      ['match', ['get', 'maki'], ['park', 'picnic-site', 'toilet', 'information'], true, false],
-      ['match', ['get', 'type'], ['Trailhead', 'Trail Head', 'Ranger Station'], true, false]]]];
+  L('poi-label').filter = poiFilter.length > 1 ? poiFilter : ['==', ['literal', 1], 0];
   const emergency = ['match', ['get', 'maki'], emergencyMaki, true, false];
   layout('poi-label', 'visibility', visibleIf('showEssentialServices'));
   layout('poi-label', 'icon-size', ['interpolate', ['linear'], ['zoom'], 12, 0.9, 16, 1.05]);
@@ -378,6 +480,7 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
     paint('airport-label', 'text-halo-color', C.halo);
     paint('airport-label', 'text-halo-width', 1.5);
     paint('airport-label', 'text-halo-blur', 0);
+    if (!poiOn('airport')) layout('airport-label', 'visibility', 'none');
   }
 
   // ---------- Coordinate grids ----------
@@ -403,14 +506,16 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
     id, type: 'line', source: 'hb-grid', 'source-layer': layer, metadata: group('Coordinate grids'),
     filter: ['all', extraFilter || true, stepFilter(kind, cfgSpacing, (s, m) => isMajor ? mult(valueProp, m) : ['all', mult(valueProp, s), ['!', mult(valueProp, m)]])],
     layout: { visibility: visibleIf(cfgShow), 'line-join': 'round' },
-    paint: { 'line-color': color, 'line-opacity': isMajor ? 0.62 : 0.32,
-      'line-width': isMajor ? ['interpolate', ['linear'], ['zoom'], 4, 0.7, 14, 1.15] : ['interpolate', ['linear'], ['zoom'], 4, 0.35, 14, 0.6] },
+    paint: { 'line-color': color, 'line-opacity': (isMajor ? 0.62 : 0.32) * (num(gridToken[kind]?.opacity, 1) < 0 ? 0 : Math.min(num(gridToken[kind]?.opacity, 1), 1)),
+      'line-width': isMajor
+        ? ['interpolate', ['linear'], ['zoom'], 4, +(0.7 * (num(gridToken[kind]?.width, 1) || 1)).toFixed(3), 14, +(1.15 * (num(gridToken[kind]?.width, 1) || 1)).toFixed(3)]
+        : ['interpolate', ['linear'], ['zoom'], 4, +(0.35 * (num(gridToken[kind]?.width, 1) || 1)).toFixed(3), 14, +(0.6 * (num(gridToken[kind]?.width, 1) || 1)).toFixed(3)] },
   });
   const gridLabel = (id, kind, layer, valueProp, cfgShow, cfgSpacing, color, extraFilter) => ({
     id, type: 'symbol', source: 'hb-grid', 'source-layer': layer, metadata: group('Coordinate grids'),
     filter: ['all', extraFilter || true, stepFilter(kind, cfgSpacing, (s, m) => mult(valueProp, m))],
     layout: { visibility: visibleIf(cfgShow), 'symbol-placement': 'line', 'symbol-spacing': 480, 'text-field': ['get', 'label'],
-      'text-font': F.medium, 'text-size': 11, 'text-keep-upright': true, 'text-max-angle': 25, 'text-padding': 6 },
+      'text-font': F.medium, 'text-size': num(gridToken[kind]?.labelSize, 11), 'text-keep-upright': true, 'text-max-angle': 25, 'text-padding': 6 },
     paint: { 'text-color': color, 'text-halo-color': C.grid.labelHalo, 'text-halo-width': 1.75, 'text-halo-blur': 0 },
   });
   const notGzd = ['!=', ['get', 'axis'], 'gzd'];
@@ -451,7 +556,69 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
     if (maxz !== null && maxz !== undefined) l.maxzoom = maxz;
   }
 
-  if (mode === 'static') return resolveConfig(style, SCHEMA);
+  const roleZoom = (id, role) => {
+    if (!has(id)) return;
+    const spec = labelOf(role);
+    if (spec.minzoom != null) L(id).minzoom = spec.minzoom;
+    if (spec.maxzoom != null) L(id).maxzoom = spec.maxzoom;
+  };
+  const roleInk = (ids, role) => {
+    const spec = labelOf(role);
+    if (spec.font) layout(ids, 'text-font', fontStack(role, 'regular'));
+    if (spec.color) paint(ids, 'text-color', spec.color);
+    if (spec.halo) paint(ids, 'text-halo-color', spec.halo);
+    if (spec.haloWidth != null) paint(ids, 'text-halo-width', spec.haloWidth);
+  };
+  roleZoom('country-label', 'country');
+  roleInk('country-label', 'country');
+  roleZoom('state-label', 'state');
+  roleInk('state-label', 'state');
+  roleZoom('settlement-major-label', 'city');
+  roleZoom('settlement-minor-label', 'town');
+  roleZoom('settlement-subdivision-label', 'village');
+  roleInk('settlement-subdivision-label', 'village');
+  roleZoom('hb-county-label', 'county');
+  roleInk('hb-county-label', 'county');
+  roleZoom('waterway-label', 'waterway');
+  roleInk(['water-point-label', 'water-line-label', 'waterway-label'], 'waterway');
+  roleZoom('natural-point-label', 'feature');
+  roleInk(['natural-point-label', 'natural-line-label'], 'feature');
+  roleZoom('contour-label', 'elevation');
+  roleInk('contour-label', 'elevation');
+  layout('contour-label', 'text-font', fontStack('elevation', 'regular'));
+  if (labelOf('highway').minzoom != null && has('road-label')) L('road-label').minzoom = labelOf('highway').minzoom;
+  if (labelOf('highway').maxzoom != null && has('road-label')) L('road-label').maxzoom = labelOf('highway').maxzoom;
+  const lineZoom = (ids, key) => {
+    const spec = lineSpec(key);
+    for (const id of ids) {
+      if (!has(id)) continue;
+      if (spec.minzoom != null) L(id).minzoom = spec.minzoom;
+      if (spec.maxzoom != null) L(id).maxzoom = spec.maxzoom;
+      if (spec.visible === false) layout(id, 'visibility', 'none');
+    }
+  };
+  lineZoom(['hb-road-unpaved'], 'unpaved');
+  lineZoom(['road-rail', 'bridge-rail'], 'rail');
+  lineZoom(['road-rail-tracks', 'bridge-rail-tracks'], 'rail');
+  if (has('road-rail-tracks') && lineSpec('rail').minzoom != null) L('road-rail-tracks').minzoom = Math.max(num(lineSpec('rail').minzoom, 11), 13);
+  if (has('bridge-rail-tracks') && lineSpec('rail').minzoom != null) L('bridge-rail-tracks').minzoom = Math.max(num(lineSpec('rail').minzoom, 11), 13);
+  lineZoom(['road-path-trail', 'bridge-path-trail', 'tunnel-path-trail'], 'trail');
+  const boundaryZoom = (ids, key, bakeVisibility = true) => {
+    const spec = T.boundary?.[key] || {};
+    for (const id of ids) {
+      if (!has(id)) continue;
+      if (spec.minzoom != null) L(id).minzoom = spec.minzoom;
+      if (spec.maxzoom != null) L(id).maxzoom = spec.maxzoom;
+      if (bakeVisibility && spec.visible === false) layout(id, 'visibility', 'none');
+    }
+  };
+  boundaryZoom(['admin-0-boundary', 'admin-0-boundary-disputed'], 'international');
+  boundaryZoom(['admin-1-boundary'], 'state');
+  boundaryZoom(['hb-county-line'], 'county', false);
+  boundaryZoom(['hb-municipal-line'], 'municipal', false);
+  if (has('hb-township-label')) paint('hb-township-label', 'text-color', B.township || labelOf('county').color || C.text2);
+
+  if (mode === 'static') return resolveConfig(style, schema);
   return style;
 }
 

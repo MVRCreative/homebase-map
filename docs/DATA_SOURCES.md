@@ -29,15 +29,29 @@ Required on every printed or published map: **© Mapbox © OpenStreetMap contrib
   unorganized territories) are excluded because they aren't local governments.
 - Annual refresh: bump `--year` and rerun `npm run boundaries && npm run tilesets:boundaries`.
 
+## Imported for the local preview
+
+These files live in `data/public/` and are described, with record counts, in `data/registry.json`.
+`npm run data:public` repeats the download. It does not call RepeaterBook, myGMRS, or MARC.
+
+| Dataset | Source | License | What is included |
+|---|---|---|---|
+| NOAA Weather Radio, Michigan | NWS web map "National NOAA Weather Radio Sites" (owner `NWS.HUN_noaa`) | US government work, public domain | Transmitter call sign, name, city, and frequency. No coverage radius. |
+| Hospitals, fire stations, police stations, campgrounds | USGS National Structures Dataset, The National Map, `state = MI` | US government work, public domain | Points from those structure layers. The USGS shelter layer returned no Michigan points. |
+| Pharmacies, grocery stores, fuel stations, emergency shelters | OpenStreetMap | ODbL 1.0 | Not in this refresh. The Overpass servers returned an error, and the Geofabrik shapefile is a 673 MB archive. Those symbols stay on the basemap. `npm run data:public` tries again. Picnic shelters are not part of the query. |
+| Airports | OurAirports, region `US-MI` | Public domain | Open airports, seaplane bases, and heliports. Closed facilities are omitted. |
+| Weather alerts | NWS API, requested live | US government work, public domain | Not stored in Git. Cached under `data/raw/` on this machine. |
+
+The basemap still has its own points of interest. While an imported category is on, the matching basemap symbols are hidden so the same place is not drawn twice. Parks and trailheads stay on the basemap.
+
 ## Needed later (not yet imported)
 
 | Need | Recommended authoritative source | Notes |
 |---|---|---|
 | Public lands (state forests, state/federal parks, BLM, USFS) | **USGS PAD-US 4.x** | Public domain. Replaces Streets' inconsistent `national_park` coverage. |
 | Contours in native feet / finer intervals | **USGS 3DEP** DEMs → contours generated locally | Public domain. Terrain v2 only provides metric intervals. |
-| Essential services | **HIFLD Open** (hospitals, fire, police, EMS), state EM shelter lists, state DEQ water | Use only openly licensed layers; record source + verified date per feature. |
-| Civilian radio repeaters | Publicly published repeater directories | Check each directory's terms before import. Many forbid redistribution. |
-| Advisories | **NWS CAP/ATOM alerts** (`api.weather.gov`), state DOT closure feeds | Public domain (NWS). Show issuer and expiry; drop expired items. |
+| Pharmacies, grocery, fuel, emergency shelters | OpenStreetMap extract, or a state health/shelter list | Overpass was down for this refresh. Do not geocode a city into a point. |
+| Civilian radio repeaters | RepeaterBook, myGMRS, Michigan Area Repeater Council | Not bundled. See `coverage/README.md`. |
 
 ## Offline / MapLibre licensing
 

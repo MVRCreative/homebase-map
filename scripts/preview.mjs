@@ -89,6 +89,10 @@ function localize(style) {
   return style;
 }
 
+export function localizeStyle(style) {
+  return localize(JSON.parse(JSON.stringify(style)));
+}
+
 const cache = new Map();
 function loadFeatures(file) {
   const stat = fs.statSync(file);

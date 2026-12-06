@@ -3,6 +3,12 @@ import mapboxgl from 'mapbox-gl';
 import type { GeoJSONSource, Map as MapboxMap, StyleSpecification } from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import './style.css';
+import { mountEditor } from './editor';
+import { mountAdvisories, ADVISORY_LAYERS } from './advisories';
+import { LAYERS as COVERAGE_LAYERS, mountCoverage } from './coverage';
+import { SERVICE_LAYERS, mountServices } from './services';
+import { mountSources } from './sources';
+import { WAYPOINT_LAYERS, mountWaypoints } from './waypoints';
 
 interface PreviewSource {
   id: string;
@@ -74,7 +80,6 @@ const LEGEND: Array<{ swatch: string; label: string }> = [
 const setupEl = requireEl<HTMLElement>('#setup');
 const layersEl = requireEl<HTMLFieldSetElement>('#layers');
 const viewsEl = requireEl<HTMLElement>('#views');
-const missingEl = requireEl<HTMLElement>('#missing');
 const errorsEl = requireEl<HTMLElement>('#errors');
 const readout = requireEl<HTMLElement>('#readout');
 const legendEl = requireEl<HTMLElement>('#legend-body');
@@ -153,6 +158,8 @@ function buildLayers(style: StyleSpecification, status: PreviewStatus): void {
     const present = control.keys.filter((key) => schema[key]);
     const on = present.length > 0 && present.every((key) => schema[key]?.default !== false);
     for (const key of present) configState[key] = on;
+    const state = availability(control, status);
+    if (state === 'missing') continue;
     const row = document.createElement('div');
     row.className = 'layer';
     const label = document.createElement('label');
@@ -160,39 +167,14 @@ function buildLayers(style: StyleSpecification, status: PreviewStatus): void {
     input.type = 'checkbox';
     input.checked = on;
     input.dataset.layer = control.id;
-    const state = availability(control, status);
-    const hint = state === 'missing'
-      ? `${control.label} has not been generated.`
-      : control.hint;
-    if (hint) input.title = hint;
+    if (control.hint) input.title = control.hint;
     input.addEventListener('change', () => {
       for (const key of present) setOption(key, input.checked);
     });
     label.append(input, document.createTextNode(control.label));
     row.append(label);
-    if (state === 'missing' || state === 'local') {
-      const badge = document.createElement('span');
-      badge.className = state === 'missing' ? 'badge missing' : 'badge';
-      badge.textContent = state === 'missing' ? 'Not generated' : 'Local';
-      row.append(badge);
-    }
     layersEl.append(row);
   }
-}
-
-function buildMissing(status: PreviewStatus): void {
-  missingEl.replaceChildren();
-  if (!status.boundaries) addMissing('County and municipal boundaries');
-  if (!status.grid) addMissing('Mile grid and USNG / MGRS grid');
-  for (const overlay of status.overlays) {
-    if (!overlay.generated) addMissing(overlay.label);
-  }
-}
-
-function addMissing(label: string): void {
-  const item = document.createElement('li');
-  item.textContent = label;
-  missingEl.append(item);
 }
 
 function buildLegend(): void {
@@ -251,6 +233,7 @@ function homebaseFragment(instance: MapboxMap): HomebaseFragment | undefined {
 function setOption(key: string, value: boolean): void {
   configState[key] = value;
   if (map?.isStyleLoaded()) map.setConfigProperty(STYLE_IMPORT, key, value);
+  if (key === 'showEssentialServices') services.syncBasemap();
 }
 
 function applyConfig(): void {
@@ -292,16 +275,36 @@ async function loadStyle(): Promise<StyleSpecification> {
   return body as StyleSpecification;
 }
 
-async function reloadStyle(): Promise<void> {
+function syncSchema(style: StyleSpecification): void {
+  const schema = styleSchema(style);
+  for (const control of LAYERS) {
+    const present = control.keys.filter((key) => schema[key]);
+    const on = present.length > 0 && present.every((key) => schema[key]?.default !== false);
+    for (const key of present) configState[key] = on;
+    const input = layersEl.querySelector<HTMLInputElement>(`input[data-layer="${control.id}"]`);
+    if (input) input.checked = on;
+  }
+}
+
+function showStyle(style: StyleSpecification): void {
   if (!map) return;
   const camera = { center: map.getCenter(), zoom: map.getZoom(), pitch: 0, bearing: 0 };
-  styleDoc = await loadStyle();
-  map.setStyle(styleDoc);
-  map.once('style.load', () => {
+  styleDoc = style;
+  syncSchema(style);
+  map.setStyle(style);
+    map.once('style.load', () => {
     map?.jumpTo(camera);
     applyConfig();
     scheduleRefresh();
+    coverage.onStyleLoad();
+    services.onStyleLoad();
+    waypoints.onStyleLoad();
+    advisories.onStyleLoad();
   });
+}
+
+async function reloadStyle(): Promise<void> {
+  showStyle(await loadStyle());
 }
 
 function lockNorthUp(instance: MapboxMap): void {
@@ -323,7 +326,7 @@ async function boot(): Promise<void> {
   if (!status.publicToken) note('MAPBOX_PUBLIC_TOKEN is missing from .env. Add a pk. token and refresh.', true);
   if (!status.vendor) note('The Outdoors base style is not pinned. Run npm run fetch.', true);
   if (!status.style) note('The Homebase style is not built. Run npm run check.', true);
-  buildMissing(status);
+  mountSources(requireEl('#data-sources-body'), status).catch((error: unknown) => report(errorText(error)));
   const token = session.publicToken ?? '';
   if (!token.startsWith('pk.') || !status.style) return;
 
@@ -353,6 +356,10 @@ async function boot(): Promise<void> {
     applyConfig();
     showView('michigan');
     scheduleRefresh();
+    coverage.onStyleLoad();
+    services.onStyleLoad();
+    waypoints.onStyleLoad();
+    advisories.onStyleLoad();
   });
   map.on('mousemove', (event) => {
     cursor = formatPair(event.lngLat.lng, event.lngLat.lat);
@@ -364,6 +371,64 @@ async function boot(): Promise<void> {
   });
   map.on('move', paintReadout);
   map.on('moveend', scheduleRefresh);
+  map.on('click', (event) => {
+    const present = [...COVERAGE_LAYERS, ...SERVICE_LAYERS, ...WAYPOINT_LAYERS, ...ADVISORY_LAYERS].filter((id) => map?.getLayer(id));
+    const features = present.length ? map?.queryRenderedFeatures(event.point, { layers: present }) ?? [] : [];
+    if (coverage.handleMapClick(event.lngLat.lng, event.lngLat.lat, features)) return;
+    if (waypoints.handleMapClick(event.lngLat.lng, event.lngLat.lat, features)) return;
+    if (services.handleMapClick(features)) return;
+    advisories.handleMapClick(features);
+  });
+}
+
+const coverage = mountCoverage({
+  root: requireEl('#coverage'),
+  inspector: requireEl('#inspector'),
+  getMap: () => map,
+  report,
+});
+
+const services = mountServices({
+  root: requireEl('#services'),
+  inspector: requireEl('#inspector'),
+  getMap: () => map,
+  essentialOn: () => configState.showEssentialServices !== false,
+  report,
+});
+
+const waypoints = mountWaypoints({
+  root: requireEl('#waypoints'),
+  inspector: requireEl('#inspector'),
+  getMap: () => map,
+  report,
+});
+
+const advisories = mountAdvisories({
+  root: requireEl('#advisories'),
+  inspector: requireEl('#inspector'),
+  getMap: () => map,
+  report,
+});
+
+mountEditor({
+  root: requireEl('#editor'),
+  actions: requireEl('#editor-actions'),
+  status: requireEl('#editor-status'),
+  onStyle: showStyle,
+  report,
+});
+
+for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-workspace]')) {
+  tab.addEventListener('click', () => {
+    const name = tab.dataset.workspace;
+    for (const other of document.querySelectorAll<HTMLButtonElement>('[data-workspace]')) {
+      other.setAttribute('aria-pressed', String(other === tab));
+    }
+    for (const id of ['map', 'design', 'coverage']) {
+      const panel = document.getElementById(`workspace-${id}`);
+      if (panel) panel.hidden = id !== name;
+    }
+  });
 }
 
 function errorText(error: unknown): string {

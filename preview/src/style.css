@@ -134,6 +134,39 @@ main { position: relative; flex: 1; min-width: 0; }
 }
 #errors:empty { display: none; }
 .mapboxgl-ctrl-attrib, .mapboxgl-ctrl-scale { font: 12px/1.3 "Avenir Next", "Segoe UI", sans-serif; }
+.workspaces { display: flex; gap: 6px; margin: 14px 0; }
+.editor-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.editor-actions input[type="text"] { width: 140px; font: inherit; padding: 6px 8px; border: 1px solid var(--line); }
+#editor details, #coverage fieldset { border-top: 1px solid var(--line); margin: 8px 0 0; padding: 8px 0 4px; }
+#editor summary, #coverage legend, #coverage h2 { cursor: pointer; }
+#editor fieldset { border: 0; margin: 8px 0 0 8px; padding: 0; }
+.editor-note { color: var(--muted); font-size: 12px; margin: 6px 0; }
+.field, .stack { display: grid; grid-template-columns: 1fr 108px auto; gap: 6px; align-items: center; margin: 4px 0; }
+.stack { grid-template-columns: 1fr; }
+.field input, .field select, .stack input, .stack select { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid var(--line); background: white; }
+.field input:disabled, .field select:disabled, .stack input:disabled, .stack select:disabled { color: var(--muted); background: #F7F5EE; }
+.field input[type="color"] { padding: 0; height: 28px; }
+.field input[type="checkbox"] { width: auto; }
+.text-button { padding: 2px 6px; font-size: 12px; }
+.station-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.check { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.stale { border: 1px solid var(--emergency); padding: 8px; margin: 8px 0; }
+#data-sources summary, #waypoints-panel summary, #advisories-panel summary, #coverage summary { cursor: pointer; }
+#data-sources-body details { margin: 8px 0; }
+#services input[type="search"], #coverage input[type="search"] { width: 100%; font: inherit; padding: 6px 8px; border: 1px solid var(--line); }
+.dot { width: 8px; height: 8px; border-radius: 8px; display: inline-block; }
+#inspector {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  left: 52px;
+  width: 240px;
+  padding: 10px 12px;
+  background: rgba(243, 240, 229, 0.94);
+  border: 1px solid var(--line);
+}
+#inspector p { margin: 0 0 4px; }
+#inspector[hidden] { display: none; }
 
 @media (max-width: 800px) {
   body { display: block; }

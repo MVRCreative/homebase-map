@@ -102,3 +102,17 @@ Mapbox GL JS 3.36 loads this classic style as an import named `basemap`. Layer t
 local GeoJSON (grids and Census boundaries) are applied to that import. The root style has no
 schema and no sources, so a toggle aimed at the root leaves the grids off even when the checkbox
 is checked.
+
+## Design editor
+
+The Design workspace edits `design/tokens.json`. `design/homebase.mjs` is still the only code that
+turns those tokens into a style. A live preview builds that style in memory. **Save to repository**
+writes the token file and does not publish anything. `design/baselines/working.json` is the
+recoverable approved baseline from before a session of edits. Presets live in `design/presets/`.
+
+Width controls are scales on the approved zoom curves. `1` leaves the curve alone. County roads are
+the secondary and tertiary classes, because the basemap has no county-road attribute. Interstate and
+US highways share layers, and the class still chooses width, color, and zoom. Labels use DIN Pro,
+the glyph family served with the basemap. Shops and restaurants are not in the point-of-interest
+filter. Coverage stations, imported essential services, waypoints, and weather alerts are runtime
+layers. They are not part of this style.

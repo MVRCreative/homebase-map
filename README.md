@@ -130,11 +130,15 @@ npm run push                 # validate, then deploy to the DEVELOPMENT style (H
    Pan, zoom, a mile scale bar, a north mark, and a live cursor readout are on. A collapsed
    legend sits on the map. The layer control toggles topography, contours, elevation labels,
    county and municipal boundaries, township labels, the three coordinate grids, and
-   essential-service POIs through style configuration. It does not modify Mapbox Studio.
+   essential-service POIs through style configuration. The Design workspace edits
+   `design/tokens.json` and previews the same style locally. The Coverage workspace keeps
+   station records out of that style. Essential services, waypoints, and weather alerts are
+   runtime layers, not style changes. Data provenance and record counts are in the Data sources
+   panel. Neither workspace publishes to Mapbox, and the preview does not modify Mapbox Studio.
    Saving `design/tokens.json`, `design/homebase.mjs`, `config/zoom.json`, or
    `providers/mapbox.json` rebuilds that local style and hot-reloads the map. `npm run dev`
    never runs `npm run push`. Until the grid and boundary tilesets are published, those layers
-   are served from `build/`. Layers whose data has not been generated stay marked **Not generated**.
+   are served from `build/`. `npm run data:public` refreshes the public Michigan datasets.
    Design decisions are in [docs/CARTOGRAPHY.md](docs/CARTOGRAPHY.md).
 5. Review the preview at national, Michigan, regional, local, and street zooms, and in
    mountainous terrain outside Michigan. Commit generator changes together with their recipe changes.

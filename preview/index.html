@@ -8,16 +8,47 @@
 <body>
   <aside>
     <h1>Homebase Topographic</h1>
-    <p class="lede">Local preview. Layer toggles change style configuration only. Nothing is published.</p>
-    <div id="setup"></div>
-    <h2>Review scale</h2>
-    <div class="views" id="views" role="group" aria-label="Review scale"></div>
-    <fieldset id="layers">
-      <legend>Layers</legend>
-    </fieldset>
-    <h2>Not generated</h2>
-    <ul id="missing"></ul>
-    <p class="attrib">© Mapbox © OpenStreetMap contributors. Boundaries: US Census Bureau.</p>
+    <p class="lede">Local preview and design editor. Nothing is published to Mapbox.</p>
+    <div class="workspaces" role="tablist" aria-label="Workspace">
+      <button type="button" data-workspace="map" aria-pressed="true">Map</button>
+      <button type="button" data-workspace="design">Design</button>
+      <button type="button" data-workspace="coverage">Coverage</button>
+    </div>
+    <div id="workspace-map">
+      <div id="setup"></div>
+      <h2>Review scale</h2>
+      <div class="views" id="views" role="group" aria-label="Review scale"></div>
+      <fieldset id="layers">
+        <legend>Layers</legend>
+      </fieldset>
+      <fieldset>
+        <legend>Essential services</legend>
+        <div id="services"></div>
+      </fieldset>
+      <details id="waypoints-panel">
+        <summary>Waypoints</summary>
+        <div id="waypoints"></div>
+      </details>
+      <details id="advisories-panel">
+        <summary>Weather alerts</summary>
+        <div id="advisories"></div>
+      </details>
+      <details id="data-sources">
+        <summary>Data sources</summary>
+        <div id="data-sources-body"></div>
+      </details>
+    </div>
+    <div id="workspace-design" hidden>
+      <p class="lede">Adjust the design tokens. The map updates locally. Save writes design/tokens.json.</p>
+      <div class="editor-actions" id="editor-actions"></div>
+      <p id="editor-status" class="lede"></p>
+      <div id="editor"></div>
+    </div>
+    <div id="workspace-coverage" hidden>
+      <p class="lede">Coverage is separate from the map style. Michigan is the starting region. No repeater data is invented.</p>
+      <div id="coverage"></div>
+    </div>
+    <p class="attrib">© Mapbox © OpenStreetMap contributors. Boundaries: US Census Bureau. Structures: USGS. Airports: OurAirports. Weather radio and alerts: NOAA / NWS.</p>
   </aside>
   <main>
     <div id="map"></div>
@@ -31,6 +62,7 @@
       <summary>Legend</summary>
       <ul id="legend-body"></ul>
     </details>
+    <aside id="inspector" hidden></aside>
     <p id="readout" aria-live="polite">Cursor —</p>
     <ul id="errors" aria-live="assertive"></ul>
   </main>

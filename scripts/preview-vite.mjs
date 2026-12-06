@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { dispatch, previewStatus, repoRoot } from './preview.mjs';
+import { handleAdvisories, handleLocalApi } from './local-api.mjs';
 
 const INPUTS = [
   'design/homebase.mjs',
@@ -57,10 +58,8 @@ export function homebasePreview() {
     name: 'homebase-preview',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        try {
-          const url = new URL(req.url || '/', 'http://127.0.0.1');
-          const result = dispatch(url);
-          if (!result) return next();
+        const url = new URL(req.url || '/', 'http://127.0.0.1');
+        const finish = (result) => {
           const payload = JSON.stringify(result.body);
           res.writeHead(result.status, {
             'Content-Type': 'application/json',
@@ -68,11 +67,52 @@ export function homebasePreview() {
             'Content-Length': Buffer.byteLength(payload),
           });
           res.end(payload);
-        } catch (error) {
-          const message = redact(error.message || error);
-          const payload = JSON.stringify({ error: message });
+        };
+        const fail = (error) => {
+          const payload = JSON.stringify({ error: redact(error.message || error) });
           res.writeHead(500, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) });
           res.end(payload);
+        };
+        if (url.pathname.startsWith('/api/')) {
+          const chunks = [];
+          let size = 0;
+          req.on('data', (chunk) => {
+            size += chunk.length;
+            if (size > 8_000_000) {
+              fail(new Error('Request is too large.'));
+              req.destroy();
+              return;
+            }
+            chunks.push(chunk);
+          });
+          req.on('end', async () => {
+            if (res.writableEnded) return;
+            try {
+              const raw = Buffer.concat(chunks).toString('utf8');
+              const body = raw ? JSON.parse(raw) : {};
+              if (url.pathname === '/api/advisories') {
+                finish(await handleAdvisories(req.method === 'POST'));
+                return;
+              }
+              const result = handleLocalApi(req.method || 'GET', url.pathname, body);
+              if (!result) {
+                res.writeHead(404, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ error: 'Unknown local API route.' }));
+                return;
+              }
+              finish(result);
+            } catch (error) {
+              if (!res.writableEnded) fail(error);
+            }
+          });
+          return;
+        }
+        try {
+          const result = dispatch(url);
+          if (!result) return next();
+          finish(result);
+        } catch (error) {
+          fail(error);
         }
       });
 
