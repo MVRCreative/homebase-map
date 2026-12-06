@@ -1,0 +1,14 @@
+{
+  "michigan": {
+    "description": "Michigan bounding box (-90.418, 41.696, -82.122, 48.306) buffered by ~25 miles",
+    "bbox": [-90.95, 41.33, -81.60, 48.67]
+  },
+  "great-lakes": {
+    "description": "MN, WI, IL, IN, MI, OH with ~25 mile buffer",
+    "bbox": [-97.8, 36.6, -80.0, 49.7]
+  },
+  "conus": {
+    "description": "Contiguous United States with buffer",
+    "bbox": [-125.5, 24.0, -66.5, 49.8]
+  }
+}

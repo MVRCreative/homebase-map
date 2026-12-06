@@ -1,0 +1,19 @@
+{
+  "$comment": "Per-layer zoom ranges, applied by scripts/build.mjs after all other changes. [minzoom, maxzoom]; null keeps the base value. Edit here, not in layer code.",
+  "hb-hillshade": [0, 16],
+  "contour-line": [12, null],
+  "hb-contour-index": [10, null],
+  "contour-label": [12, null],
+  "road-rail": [11, null],
+  "road-rail-tracks": [13, null],
+  "hb-road-unpaved": [12, null],
+  "hb-county-line": [6, null],
+  "hb-county-label": [7, 11.5],
+  "hb-municipal-line": [10, null],
+  "hb-township-label": [11, null],
+  "hb-grid-gzd": [3, null],
+  "hb-grid-usng-square-label": [6, 12],
+  "hb-grid-latlon-label": [4, null],
+  "hb-grid-imperial-label": [9, null],
+  "hb-grid-usng-label": [9, null]
+}

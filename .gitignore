@@ -1,0 +1,42 @@
+# --- Secrets: never commit ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+**/credentials*.json
+**/*secret*
+.mapbox*
+
+# --- Dependencies ---
+node_modules/
+
+# --- Generated artifacts (rebuild with npm scripts) ---
+build/
+*.mbtiles
+*.pmtiles
+*.ldgeojson
+*.geojsonl
+dist/
+tmp/
+.cache/
+
+# --- Raw downloaded source data (re-downloaded by scripts) ---
+data/raw/
+
+# --- Private / user geographic information: never commit ---
+# Household registrations, rendezvous points, waypoints and any personal location data
+# belong to the app's device or server storage, not this repository.
+data/private/
+data/user/
+**/*household*
+**/*rendezvous*
+**/*waypoints*.geojson
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+npm-debug.log*

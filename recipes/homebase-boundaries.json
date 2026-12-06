@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "layers": {
+    "county_lines": {
+      "source": "mapbox://tileset-source/${MAPBOX_USERNAME}/hb-bnd-county-lines",
+      "minzoom": 5,
+      "maxzoom": 12
+    },
+    "county_labels": {
+      "source": "mapbox://tileset-source/${MAPBOX_USERNAME}/hb-bnd-county-labels",
+      "minzoom": 6,
+      "maxzoom": 12,
+      "features": {
+        "attributes": {
+          "allowed_output": [
+            "name",
+            "namelsad",
+            "state",
+            "geoid",
+            "area_km2"
+          ]
+        }
+      }
+    },
+    "municipal_lines": {
+      "source": "mapbox://tileset-source/${MAPBOX_USERNAME}/hb-bnd-municipal-lines",
+      "minzoom": 9,
+      "maxzoom": 13
+    },
+    "township_labels": {
+      "source": "mapbox://tileset-source/${MAPBOX_USERNAME}/hb-bnd-township-labels",
+      "minzoom": 10,
+      "maxzoom": 13,
+      "features": {
+        "attributes": {
+          "allowed_output": [
+            "name",
+            "namelsad",
+            "lsad",
+            "geoid"
+          ]
+        }
+      }
+    }
+  }
+}

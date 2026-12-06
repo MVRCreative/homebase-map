@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "layers": {
+    "imperial_lines": {
+      "source": "mapbox://tileset-source/${MAPBOX_USERNAME}/hb-grid-imperial-lines",
+      "minzoom": 5,
+      "maxzoom": 14,
+      "features": {
+        "filter": [
+          ">=",
+          [
+            "zoom"
+          ],
+          [
+            "get",
+            "minzoom"
+          ]
+        ],
+        "attributes": {
+          "allowed_output": [
+            "axis",
+            "zone",
+            "level_mi",
+            "value_mi",
+            "label"
+          ]
+        }
+      }
+    },
+    "usng_lines": {
+      "source": "mapbox://tileset-source/${MAPBOX_USERNAME}/hb-grid-usng-lines",
+      "minzoom": 3,
+      "maxzoom": 14,
+      "features": {
+        "filter": [
+          ">=",
+          [
+            "zoom"
+          ],
+          [
+            "get",
+            "minzoom"
+          ]
+        ],
+        "attributes": {
+          "allowed_output": [
+            "axis",
+            "zone",
+            "level_m",
+            "value_m",
+            "label"
+          ]
+        }
+      }
+    },
+    "usng_squares": {
+      "source": "mapbox://tileset-source/${MAPBOX_USERNAME}/hb-grid-usng-squares",
+      "minzoom": 5,
+      "maxzoom": 12,
+      "features": {
+        "attributes": {
+          "allowed_output": [
+            "zone",
+            "gzd",
+            "square",
+            "usng",
+            "mgrs"
+          ]
+        }
+      }
+    },
+    "graticule_lines": {
+      "source": "mapbox://tileset-source/${MAPBOX_USERNAME}/hb-grid-graticule-lines",
+      "minzoom": 0,
+      "maxzoom": 14,
+      "features": {
+        "filter": [
+          ">=",
+          [
+            "zoom"
+          ],
+          [
+            "get",
+            "minzoom"
+          ]
+        ],
+        "attributes": {
+          "allowed_output": [
+            "axis",
+            "level_min",
+            "minutes",
+            "value_deg",
+            "label"
+          ]
+        }
+      }
+    }
+  }
+}

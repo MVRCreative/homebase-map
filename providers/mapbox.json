@@ -1,0 +1,18 @@
+{
+  "$comment": "Hosting provider: Mapbox. All Mapbox-specific URLs live here so the design system stays host-agnostic. ${MAPBOX_USERNAME} is substituted at build time.",
+  "styleName": "Homebase Topographic (dev)",
+  "version": "0.2.0",
+  "center": [-84.5, 44.3],
+  "zoom": 6,
+  "sprite": "mapbox://sprites/mapbox/outdoors-v12",
+  "glyphs": "mapbox://fonts/mapbox/{fontstack}/{range}",
+  "sources": {
+    "hb-dem": { "type": "raster-dem", "url": "mapbox://mapbox.mapbox-terrain-dem-v1", "tileSize": 512, "maxzoom": 14 },
+    "hb-grid": { "type": "vector", "url": "mapbox://${MAPBOX_USERNAME}.homebase-grid" },
+    "hb-boundaries": { "type": "vector", "url": "mapbox://${MAPBOX_USERNAME}.homebase-boundaries" }
+  },
+  "tilesets": {
+    "homebase-grid": { "recipe": "recipes/homebase-grid.json", "dataDir": "build/grid", "name": "Homebase coordinate grids" },
+    "homebase-boundaries": { "recipe": "recipes/homebase-boundaries.json", "dataDir": "build/boundaries", "name": "Homebase Census boundaries" }
+  }
+}

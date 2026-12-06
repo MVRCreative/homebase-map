@@ -1,0 +1,14 @@
+{
+  "$comment": "Future offline provider (MapLibre + self-hosted data). Not wired up yet: the basemap layers in design/homebase.mjs target the Mapbox Streets v8 schema, so a MapLibre build also needs an OpenMapTiles/Protomaps layer adapter. Grid and boundary tilesets are already host-neutral (build them with tippecanoe into PMTiles).",
+  "styleName": "Homebase Topographic (offline)",
+  "version": "0.2.0",
+  "center": [-84.5, 44.3],
+  "zoom": 6,
+  "sprite": "pmtiles-or-local://sprites/homebase",
+  "glyphs": "http://localhost:8080/fonts/{fontstack}/{range}.pbf",
+  "sources": {
+    "hb-dem": { "type": "raster-dem", "url": "pmtiles://data/terrain-dem.pmtiles", "encoding": "terrarium", "tileSize": 512 },
+    "hb-grid": { "type": "vector", "url": "pmtiles://data/homebase-grid.pmtiles" },
+    "hb-boundaries": { "type": "vector", "url": "pmtiles://data/homebase-boundaries.pmtiles" }
+  }
+}
