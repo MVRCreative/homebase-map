@@ -76,8 +76,8 @@ const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
 const LAYERS = ['hb-cov-cluster', 'hb-cov-count', 'hb-cov-estimate', 'hb-cov-estimate-line', 'hb-cov-hypothetical', 'hb-cov-hypothetical-line', 'hb-cov-published', 'hb-cov-published-line', 'hb-cov-station', 'hb-cov-label', 'hb-cov-name', 'hb-cov-observation'];
 const DEFAULT_VIEW: CoverageView = {
   markers: true,
-  estimated: false,
-  hypothetical: false,
+  estimated: true,
+  hypothetical: true,
   published: true,
   observations: true,
   amateur_repeater: true,
@@ -132,8 +132,8 @@ export function mountCoverage(options: {
     block.append(layerCheck('Personal stations', 'personal', countCategory('personal')));
     block.append(layerCheck('Authorized mesh nodes', 'meshtastic', countCategory('meshtastic')));
     block.append(check(`Published coverage (${published.length})`, view.published, (on) => { view.published = on; syncMap(); }));
-    block.append(check(`Estimated coverage (${countRadius()})`, view.estimated, (on) => { view.estimated = on; syncMap(); }));
-    block.append(check(`Hypothetical planning radius (${countPlanning()})`, view.hypothetical, (on) => { view.hypothetical = on; syncMap(); }));
+    block.append(check(`Known range (${countRadius()})`, view.estimated, (on) => { view.estimated = on; syncMap(); }));
+    block.append(check(`Added range (${countPlanning()})`, view.hypothetical, (on) => { view.hypothetical = on; syncMap(); }));
     block.append(check(`Connectivity observations (${observations.length})`, view.observations, (on) => { view.observations = on; syncMap(); }));
     return block;
   }
@@ -152,7 +152,7 @@ export function mountCoverage(options: {
     const note = document.createElement('div');
     const estimated = document.createElement('p');
     estimated.className = 'editor-note';
-    estimated.textContent = 'Estimated coverage is a radius that came with the record. None is added when a directory does not include one. Overlapping circles are not a coverage prediction.';
+    estimated.textContent = 'A transparent circle shows a range that came with the record. None is added when a directory does not include one. Overlapping circles are not a coverage prediction.';
     const hypothetical = document.createElement('p');
     hypothetical.className = 'editor-note';
     hypothetical.textContent = HYPOTHETICAL_DISCLAIMER;
@@ -209,8 +209,8 @@ export function mountCoverage(options: {
       labeled('Mode', textInput('mode')),
       labeled('Access', textInput('access')),
       labeled('Published coverage note', textInput('published_coverage')),
-      labeled('Source radius meters', numberInput('radius_m', 100)),
-      labeled('Hypothetical radius meters', numberInput('planning_radius_m', 100)),
+      labeled('Known range meters', numberInput('radius_m', 100)),
+      labeled('Added range meters', numberInput('planning_radius_m', 100)),
       labeled('Status', selectInput('status', [['unconfirmed', 'Unconfirmed'], ['operational', 'Operational'], ['offline', 'Offline']])),
       labeled('Source', textInput('source')),
       labeled('Last verified', textInput('verified_at')),
@@ -511,12 +511,16 @@ export function mountCoverage(options: {
   async function restore(): Promise<void> {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
-      const parsed = JSON.parse(stored) as { stations?: StationRecord[]; observations?: ObservationRecord[]; published?: Feature[]; view?: Partial<CoverageView> & { categories?: Record<string, boolean> }; planningRadii?: Record<string, number> };
+      const parsed = JSON.parse(stored) as { stations?: StationRecord[]; observations?: ObservationRecord[]; published?: Feature[]; view?: Partial<CoverageView> & { categories?: Record<string, boolean> }; planningRadii?: Record<string, number>; rangeCircles?: boolean };
       stations = parsed.stations || [];
       observations = parsed.observations || [];
       published = parsed.published || [];
       planningRadii = parsed.planningRadii || {};
       Object.assign(view, normalizeView(parsed.view));
+      if (parsed.rangeCircles !== true) {
+        view.estimated = true;
+        view.hypothetical = true;
+      }
     } else {
       const response = await fetch('/api/coverage/stations');
       const body = await response.json() as { stations?: FeatureCollection; observations?: FeatureCollection };
@@ -535,8 +539,12 @@ export function mountCoverage(options: {
     syncMap();
   }
 
+  function remember(): void {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ stations, observations, published, view, planningRadii, rangeCircles: true }));
+  }
+
   function persist(): void {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ stations, observations, published, view, planningRadii }));
+    remember();
     window.clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => {
       fetch('/api/coverage/stations', {
@@ -618,10 +626,10 @@ export function mountCoverage(options: {
     if (!map.getSource('hb-cov-observations')) map.addSource('hb-cov-observations', { type: 'geojson', data: EMPTY });
     const color = ['match', ['get', 'category'], ...STATION_CATEGORIES.flatMap((item) => [item.id, item.color]), '#626860'] as unknown as string;
     if (!map.getLayer('hb-cov-estimate')) {
-      map.addLayer({ id: 'hb-cov-estimate', type: 'fill', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'estimated'], paint: { 'fill-color': color, 'fill-opacity': 0.12 } });
-      map.addLayer({ id: 'hb-cov-estimate-line', type: 'line', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'estimated'], paint: { 'line-color': color, 'line-width': 1.25, 'line-dasharray': [2, 2] } });
-      map.addLayer({ id: 'hb-cov-hypothetical', type: 'fill', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'hypothetical'], paint: { 'fill-color': color, 'fill-opacity': 0.06 } });
-      map.addLayer({ id: 'hb-cov-hypothetical-line', type: 'line', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'hypothetical'], paint: { 'line-color': color, 'line-width': 1.1, 'line-dasharray': [1, 2] } });
+      map.addLayer({ id: 'hb-cov-estimate', type: 'fill', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'estimated'], paint: { 'fill-color': color, 'fill-opacity': 0.18 } });
+      map.addLayer({ id: 'hb-cov-estimate-line', type: 'line', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'estimated'], paint: { 'line-color': color, 'line-width': 1.5, 'line-opacity': 0.7 } });
+      map.addLayer({ id: 'hb-cov-hypothetical', type: 'fill', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'hypothetical'], paint: { 'fill-color': color, 'fill-opacity': 0.1 } });
+      map.addLayer({ id: 'hb-cov-hypothetical-line', type: 'line', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'hypothetical'], paint: { 'line-color': color, 'line-width': 1.25, 'line-opacity': 0.85, 'line-dasharray': [1, 2] } });
       map.addLayer({ id: 'hb-cov-published', type: 'fill', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'published'], paint: { 'fill-color': color, 'fill-opacity': 0.16 } });
       map.addLayer({ id: 'hb-cov-published-line', type: 'line', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'published'], paint: { 'line-color': color, 'line-width': 1.8 } });
     }
@@ -691,7 +699,7 @@ export function mountCoverage(options: {
     visibility('hb-cov-published', view.published);
     visibility('hb-cov-published-line', view.published);
     visibility('hb-cov-observation', view.observations);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ stations, observations, published, view, planningRadii }));
+    remember();
     refreshCounts();
   }
 
@@ -703,8 +711,8 @@ export function mountCoverage(options: {
       'Personal stations': countCategory('personal'),
       'Authorized mesh nodes': countCategory('meshtastic'),
       'Published coverage': published.length,
-      'Estimated coverage': countRadius(),
-      'Hypothetical planning radius': countPlanning(),
+      'Known range': countRadius(),
+      'Added range': countPlanning(),
       'Connectivity observations': observations.length,
     };
     for (const row of root.querySelectorAll('label.check')) {

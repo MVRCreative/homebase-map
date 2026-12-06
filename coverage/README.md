@@ -34,9 +34,10 @@ A station is a GeoJSON point. Fields that do not apply are omitted.
 
 ## Three coverage drawings
 
-1. **Estimated radius.** A circle from `radius_m`. Every feature says `Estimated radius. Not verified radio reception.` The Coverage workspace leaves this off until you turn it on.
-2. **Published coverage.** Polygons you import, with `coverage_kind: published`. These are the operator's published area, not a calculation this app made.
-3. **Observations.** Points where you recorded a successful or failed connectivity test, with the date, station, equipment, and conditions. Observations are private.
+1. **Known range.** A transparent circle from `radius_m`. It appears when the record includes a radius. Every feature says `Estimated radius. Not verified radio reception.`
+2. **Added range.** A second transparent circle from a radius you enter. It is drawn in addition to a known range. It says `Hypothetical planning radius. Not published coverage and not verified reception.`
+3. **Published coverage.** Polygons you import, with `coverage_kind: published`. These are the operator's published area, not a calculation this app made.
+4. **Observations.** Points where you recorded a successful or failed connectivity test, with the date, station, equipment, and conditions. Observations are private.
 
 ## Privacy
 
