@@ -26,6 +26,8 @@ recipes/                    MTS recipes for the generated tilesets.
 overlays/overlays.mjs       Runtime overlay kit (repeaters, coverage, mesh, waypoints, advisories…).
 legacy/                     The first Studio-only implementation, kept for history.
 docs/                       Data sources & licensing, validation reports.
+preview/                    Vite + TypeScript local preview (Mapbox GL JS). Not the product app.
+scripts/preview.mjs         Style and local-data API for that preview. Public token only.
 ```
 
 **Build flow**
@@ -96,12 +98,16 @@ Requirements: Node 20+, a Mapbox account, and network access to `api.mapbox.com`
 ```bash
 git clone git@github.com:MVRCreative/homebase-map.git && cd homebase-map
 npm install
-cp .env.example .env     # add MAPBOX_SECRET_TOKEN, MAPBOX_USERNAME
+cp .env.example .env     # MAPBOX_SECRET_TOKEN, MAPBOX_PUBLIC_TOKEN, MAPBOX_USERNAME
 npm run fetch            # pin vendor/mapbox-outdoors-v12.json, back up the source style
 ```
 
 The secret token needs scopes `styles:read styles:write styles:list uploads:read uploads:write
-tilesets:read tilesets:write`. Keep it in `.env` only. Apps use a separate URL-restricted public token.
+tilesets:read tilesets:write`. Keep it in `.env` only. The preview and any app use a separate
+URL-restricted public token (`styles:read`, `fonts:read`, `styles:tiles`). Vite is pointed at
+`preview/` for env files, so it does not load the repo `.env` into client code. The dev server
+reads `MAPBOX_PUBLIC_TOKEN` itself and returns it only from `/session.json`. A value that does
+not start with `pk.` is ignored. `MAPBOX_SECRET_TOKEN` is never sent to the browser.
 
 ## Development workflow
 
@@ -110,6 +116,7 @@ npm run data                 # generate grid + boundary data into build/
 npm run tilesets:grid        # upload + publish <user>.homebase-grid
 npm run tilesets:boundaries  # upload + publish <user>.homebase-boundaries
 npm run check                # build both variants + validate
+npm run dev                  # Vite preview at http://127.0.0.1:4173
 npm run push                 # validate, then deploy to the DEVELOPMENT style (HB_DEV_STYLE_ID)
 ```
 
@@ -118,8 +125,19 @@ npm run push                 # validate, then deploy to the DEVELOPMENT style (H
    2D settings, zoom ranges, no secrets.
 3. `npm run push` updates the development style only. `push.mjs` refuses to write to
    `HB_SOURCE_STYLE_ID`. Publishing to production is a separate, deliberate step.
-4. Review the dev style at national, statewide, regional, rural and neighborhood zooms. Commit
-   generator changes together with their recipe changes.
+4. `npm run dev` opens the local preview at http://127.0.0.1:4173. The map uses the built
+   Homebase Topographic style (flat Mercator, north-up), centered on the Michigan extent.
+   Pan, zoom, a mile scale bar, a north mark, and a live cursor readout are on. A collapsed
+   legend sits on the map. The layer control toggles topography, contours, elevation labels,
+   county and municipal boundaries, township labels, the three coordinate grids, and
+   essential-service POIs through style configuration. It does not modify Mapbox Studio.
+   Saving `design/tokens.json`, `design/homebase.mjs`, `config/zoom.json`, or
+   `providers/mapbox.json` rebuilds that local style and hot-reloads the map. `npm run dev`
+   never runs `npm run push`. Until the grid and boundary tilesets are published, those layers
+   are served from `build/`. Layers whose data has not been generated stay marked **Not generated**.
+   Design decisions are in [docs/CARTOGRAPHY.md](docs/CARTOGRAPHY.md).
+5. Review the preview at national, Michigan, regional, local, and street zooms, and in
+   mountainous terrain outside Michigan. Commit generator changes together with their recipe changes.
 
 Generated data (`build/`, `*.ldgeojson`, tilesets) and raw downloads (`data/raw/`) aren't committed.
 They're reproducible from the scripts.

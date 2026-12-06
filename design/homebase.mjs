@@ -111,7 +111,9 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
     id: 'hb-hillshade', type: 'hillshade', source: 'hb-dem', metadata: group('Terrain, land'),
     layout: { visibility: visibleIf('showHillshade') },
     paint: {
-      'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 4, 0.3, 10, 0.25, 14, 0.2],
+      // Strong enough to read Michigan's low relief and the Rockies, then eased back
+      // where roads and labels take over.
+      'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 0, 0.48, 6, 0.42, 11, 0.32, 15, 0.22],
       'hillshade-shadow-color': C.hillshadeShadow,
       'hillshade-highlight-color': C.hillshadeHighlight,
       'hillshade-accent-color': C.hillshadeAccent,
@@ -124,16 +126,16 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
   L('contour-line').filter = ['all', ['!=', ['get', 'index'], -1], ['!', isIndex]];
   layout('contour-line', 'visibility', visibleIf('showContours'));
   paint('contour-line', 'line-color', C.contour);
-  paint('contour-line', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 12, 0.35, 14, 0.55]);
-  paint('contour-line', 'line-width', ['interpolate', ['linear'], ['zoom'], 12, 0.4, 16, 0.8]);
+  paint('contour-line', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 13, 0.45, 15, 0.62]);
+  paint('contour-line', 'line-width', ['interpolate', ['linear'], ['zoom'], 13, 0.4, 16, 0.7]);
   insertAbove('contour-line', {
     id: 'hb-contour-index', type: 'line', source: L('contour-line').source, 'source-layer': 'contour', metadata: group('Terrain, land'),
     // Regional view (z10–11) shows only 10th contours; local views show every index contour.
     filter: ['step', ['zoom'], ['==', ['get', 'index'], 10], 11.5, isIndex],
     layout: { visibility: visibleIf('showContours'), 'line-join': 'round' },
     paint: { 'line-color': C.contourIndex,
-      'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 12, 0.75, 14, 0.9],
-      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 12, 0.9, 16, 1.6] },
+      'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.7, 13, 0.85, 16, 0.95],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.9, 13, 1.25, 16, 1.8] },
   });
   // Elevation labels in feet, converted from the source's metres (no interval is invented:
   // each label is the converted elevation of a contour that exists in terrain-v2).
@@ -142,17 +144,21 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
   layout('contour-label', 'visibility', visibleIf('showContours'));
   L('contour-label').filter = ['step', ['zoom'], ['==', ['get', 'index'], 10], 14, isIndex];
   layout('contour-label', 'text-font', F.regular);
-  layout('contour-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 12, T.size.contour, 18, T.size.contour + 2]);
+  layout('contour-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 11, T.size.contour, 16, T.size.contour + 2]);
+  layout('contour-label', 'symbol-spacing', 360);
   paint('contour-label', 'text-color', C.contourText);
   paint('contour-label', 'text-halo-color', C.halo);
+  paint('contour-label', 'text-halo-width', 1.5);
+  paint('contour-label', 'text-halo-blur', 0);
   // Elevation points (peaks, etc.) from natural_label: append height in feet where the data has it.
   if (has('natural-point-label')) {
     const nl = L('natural-point-label');
     const nameExpr = nl.layout['text-field'];
-    layout('natural-point-label', 'text-field', ['case', ['has', 'elevation_ft'],
+    // The layer stays visible either way: it also labels peaks, ranges and other
+    // geographic features. The toggle only adds the height.
+    layout('natural-point-label', 'text-field', ['case', ['all', cfg('showElevationPoints'), ['has', 'elevation_ft']],
       ['format', nameExpr, {}, '\n', {}, ['concat', ['number-format', ['get', 'elevation_ft'], { locale: 'en-US' }], ' ft'], { 'font-scale': 0.85 }],
       nameExpr]);
-    layout('natural-point-label', 'visibility', visibleIf('showElevationPoints'));
   }
 
   // ---------- Roads ----------
@@ -177,16 +183,43 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
   paint(streetIds.filter((i) => !/construction/.test(i)), 'line-color', minor(R.lowZoomStreet, 11, 14));
   paint(caseIds, 'line-color', ['case', unpaved, 'rgba(0,0,0,0)',
     ['match', ['get', 'class'], ['motorway', 'trunk', 'motorway_link', 'trunk_link'], R.caseMajor, ['primary', 'primary_link'], R.casePrimary, R.caseMinor]]);
-  paint(['tunnel-motorway-trunk', 'tunnel-primary', 'tunnel-major-link', 'tunnel-secondary-tertiary', 'tunnel-street', 'tunnel-street-low', 'tunnel-minor', 'tunnel-minor-link'], 'line-opacity', 0.55);
-  const majorW = ['interpolate', ['exponential', 1.5], ['zoom'], 3, ['match', ['get', 'class'], 'motorway', 0.5, 0.3], 6, ['match', ['get', 'class'], 'motorway', 0.9, 0.6],
-    9, ['match', ['get', 'class'], 'motorway', 1.8, 1.3], 12, ['match', ['get', 'class'], 'motorway', 3.5, 3], 18, 30, 22, 300];
-  const primaryW = ['interpolate', ['exponential', 1.5], ['zoom'], 6, 0.4, 9, 1, 12, 2.5, 18, 28, 22, 280];
-  paint('road-motorway-trunk', 'line-width', majorW);
-  paint('road-motorway-trunk-case', 'line-gap-width', majorW);
-  paint('road-primary', 'line-width', primaryW);
-  paint('road-primary-case', 'line-gap-width', primaryW);
-  paint(['road-motorway-trunk-case', 'road-primary-case', 'bridge-motorway-trunk-case', 'bridge-primary-case', 'tunnel-motorway-trunk-case', 'tunnel-primary-case'],
-    'line-width', ['interpolate', ['exponential', 1.5], ['zoom'], 5, 0, 8, 0.3, 12, 0.8, 14, 1, 22, 2]);
+  paint(['tunnel-motorway-trunk', 'tunnel-primary', 'tunnel-major-link', 'tunnel-secondary-tertiary'], 'line-opacity', 0.55);
+  // Linear stops, not an exponential run from 0 px to a street-scale width. The Outdoors
+  // exponential keeps secondary and local roads under a pixel until nearly zoom 18.
+  const w = (stops) => ['interpolate', ['linear'], ['zoom'], ...stops];
+  // `zoom` is only legal as the input of a top-level interpolate, so the class choice sits inside each stop.
+  const highwayW = w([4, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 1.15, 0.75],
+    6, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 1.9, 1.25],
+    8, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 2.7, 1.9],
+    10, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 3.7, 2.7],
+    12, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 5.1, 3.8],
+    14, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 7.4, 5.4],
+    16, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 11, 8],
+    18, ['match', ['get', 'class'], ['motorway', 'motorway_link'], 18, 14]]);
+  const primaryW = w([6, 0.85, 8, 1.35, 10, 2, 12, 3, 14, 4.4, 16, 6.6, 18, 11]);
+  const linkW = w([12, 1.3, 14, 2.4, 16, 4, 18, 8]);
+  const arterialW = w([9, 0.7, 11, 1.15, 13, 1.9, 15, 3.1, 18, 7]);
+  const streetW = w([13, 0.45, 14, 0.95, 16, 1.9, 18, 4.2]);
+  const serviceW = w([14, 0.45, 16, 1.15, 18, 2.8]);
+  const withCase = (ids, width) => {
+    for (const id of ids) {
+      if (!has(id)) continue;
+      paint(id, 'line-width', width);
+      if (has(`${id}-case`)) paint(`${id}-case`, 'line-gap-width', width);
+    }
+  };
+  withCase(['road-motorway-trunk', 'bridge-motorway-trunk', 'bridge-motorway-trunk-2', 'tunnel-motorway-trunk'], highwayW);
+  withCase(['road-primary', 'bridge-primary', 'tunnel-primary'], primaryW);
+  withCase(['road-major-link', 'bridge-major-link', 'bridge-major-link-2', 'tunnel-major-link'], linkW);
+  withCase(['road-secondary-tertiary', 'bridge-secondary-tertiary', 'tunnel-secondary-tertiary'], arterialW);
+  withCase(['road-street', 'road-street-low', 'bridge-street', 'bridge-street-low', 'tunnel-street', 'tunnel-street-low'], streetW);
+  withCase(['road-minor', 'road-minor-link', 'bridge-minor', 'bridge-minor-link', 'tunnel-minor', 'tunnel-minor-link'], serviceW);
+  paint(caseIds, 'line-width', w([6, 0.4, 10, 0.65, 14, 1, 18, 1.4]));
+  // Residential streets stay off through regional scales. street-low would otherwise appear at z11.
+  for (const id of ['road-street-low', 'road-street-low-case', 'bridge-street-low', 'tunnel-street-low']) if (has(id)) L(id).minzoom = 13;
+  paint(['road-street-low', 'bridge-street-low', 'tunnel-street-low', 'road-street-low-case'], 'line-opacity', ['step', ['zoom'], 0, 14, 1]);
+  if (has('road-primary-case')) L('road-primary-case').minzoom = 6;
+  if (has('road-secondary-tertiary-case')) L('road-secondary-tertiary-case').minzoom = 9;
   // Unpaved roads get a dedicated dashed layer; the solid surface layers skip them from z12.
   // (A data-driven line-dasharray is spec-valid but crashes some GL JS builds, so it is avoided.)
   const notUnpavedHighZoom = ['step', ['zoom'], true, 12, ['!', unpaved]];
@@ -205,55 +238,73 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
   paint(['road-rail-tracks', 'bridge-rail-tracks'], 'line-width', ['interpolate', ['exponential', 1.5], ['zoom'], 13, 3.5, 20, 8]);
   paint(['road-rail-tracks', 'bridge-rail-tracks'], 'line-dasharray', ['literal', [0.12, 8]]);
   paint(['road-path-trail', 'bridge-path-trail', 'tunnel-path-trail'], 'line-color', C.trail);
+  paint(['road-path-trail', 'bridge-path-trail', 'tunnel-path-trail'], 'line-width', w([12, 0.7, 14, 1.05, 16, 1.6, 18, 2.4]));
   paint(['road-path', 'road-path-cycleway-piste', 'road-pedestrian', 'road-steps', 'bridge-path', 'bridge-path-cycleway-piste', 'bridge-pedestrian', 'bridge-steps',
     'tunnel-path', 'tunnel-path-cycleway-piste', 'tunnel-pedestrian', 'tunnel-steps'], 'line-color', C.path);
+  paint(['road-path', 'road-path-cycleway-piste', 'bridge-path', 'bridge-path-cycleway-piste', 'tunnel-path', 'tunnel-path-cycleway-piste'], 'line-width', w([14, 0.55, 16, 0.95, 18, 1.7]));
   paint(['road-path-bg', 'bridge-path-bg', 'road-steps-bg', 'bridge-steps-bg'], 'line-color', C.pathBg);
   paint(['ferry', 'ferry-auto'], 'line-color', C.ferry);
   layout(['golf-hole-line', 'golf-hole-label', 'building-entrance'], 'visibility', 'none');
   // Road labels
   const majorClass = ['motorway', 'trunk', 'primary'];
+  const namedClass = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'];
   paint('road-label', 'text-color', ['match', ['get', 'class'], majorClass, C.text1, C.text2]);
-  paint('road-label', 'text-halo-color', ['match', ['get', 'class'], majorClass, C.halo, '#FFFFFF']);
-  paint('road-label', 'text-halo-width', 1.2);
+  paint('road-label', 'text-halo-color', C.halo);
+  paint('road-label', 'text-halo-width', 1.5);
   paint('road-label', 'text-halo-blur', 0);
-  layout('road-label', 'text-font', ['match', ['get', 'class'], [...majorClass, 'secondary'], ['literal', F.medium], ['literal', F.regular]]);
-  const cls5 = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'];
+  // Highway and arterial names from the layer's own minzoom (10). Residential names wait until street scale.
+  paint('road-label', 'text-opacity', ['step', ['zoom'],
+    ['match', ['get', 'class'], namedClass, 1, 0],
+    14, 1]);
+  layout('road-label', 'text-font', ['match', ['get', 'class'], [...majorClass, 'secondary', 'tertiary'], ['literal', F.medium], ['literal', F.regular]]);
+  layout('road-label', 'symbol-spacing', 320);
   layout('road-label', 'text-size', ['interpolate', ['linear'], ['zoom'],
-    10, ['match', ['get', 'class'], cls5, T.size.highway - 1.5, T.size.localRoad - 1.5],
-    14, ['match', ['get', 'class'], cls5, T.size.highway, T.size.localRoad],
-    18, ['match', ['get', 'class'], cls5, T.size.highway + 3, T.size.localRoad + 3]]);
+    10, ['match', ['get', 'class'], namedClass, T.size.highway, T.size.localRoad - 1],
+    14, ['match', ['get', 'class'], namedClass, T.size.highway + 1, T.size.localRoad],
+    18, ['match', ['get', 'class'], namedClass, T.size.highway + 3, T.size.localRoad + 2]]);
   layout('road-number-shield', 'text-font', F.bold);
+  layout('road-number-shield', 'text-size', 10);
+  L('road-number-shield').minzoom = 5;
   paint(['path-pedestrian-label', 'ferry-aerialway-label'], 'text-color', C.text2);
   paint(['path-pedestrian-label', 'ferry-aerialway-label'], 'text-halo-color', C.halo);
+  paint(['path-pedestrian-label', 'ferry-aerialway-label'], 'text-halo-width', 1.4);
+  paint(['path-pedestrian-label', 'ferry-aerialway-label'], 'text-halo-blur', 0);
 
   // ---------- Administrative boundaries (basemap: international, state) ----------
   paint(['admin-0-boundary', 'admin-0-boundary-disputed'], 'line-color', C.adminStrong);
-  paint('admin-0-boundary', 'line-width', ['interpolate', ['linear'], ['zoom'], 3, 0.8, 8, 1.8, 14, 3]);
-  paint('admin-0-boundary', 'line-dasharray', ['literal', [6, 2, 1, 2]]);
+  paint('admin-0-boundary', 'line-width', ['interpolate', ['linear'], ['zoom'], 3, 1.1, 8, 2, 14, 3]);
+  paint('admin-0-boundary', 'line-dasharray', ['literal', [8, 2, 1.5, 2]]);
   paint(['admin-0-boundary-bg', 'admin-1-boundary-bg'], 'line-color', C.adminHalo);
-  paint('admin-1-boundary', 'line-color', C.admin);
-  paint('admin-1-boundary', 'line-width', ['interpolate', ['linear'], ['zoom'], 3, 0.6, 8, 1.4, 14, 2.2]);
-  paint('admin-1-boundary', 'line-dasharray', ['literal', [5, 2]]);
+  paint('admin-1-boundary', 'line-color', C.adminStrong);
+  paint('admin-1-boundary', 'line-width', ['interpolate', ['linear'], ['zoom'], 3, 0.8, 7, 1.5, 12, 2.1]);
+  paint('admin-1-boundary', 'line-dasharray', ['literal', [7, 2.5]]);
   // County and municipal boundaries: dedicated layers on the Census boundaries tileset.
   insertBelow('admin-1-boundary-bg',
     { id: 'hb-municipal-line', type: 'line', source: 'hb-boundaries', 'source-layer': 'municipal_lines', metadata: group('Administrative boundaries, admin'),
       layout: { visibility: visibleIf('showMunicipalLines'), 'line-join': 'round' },
-      paint: { 'line-color': C.admin, 'line-dasharray': ['literal', [1.5, 1.5]],
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.4, 14, 0.9],
-        'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0, 10.5, 0.5, 14, 0.7] } },
+      paint: { 'line-color': C.admin, 'line-dasharray': ['literal', [0.6, 1.6]],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.55, 14, 0.9],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.65, 14, 0.85] } },
     { id: 'hb-county-line', type: 'line', source: 'hb-boundaries', 'source-layer': 'county_lines', metadata: group('Administrative boundaries, admin'),
       layout: { visibility: visibleIf('showCountyLines'), 'line-join': 'round' },
-      paint: { 'line-color': C.admin, 'line-dasharray': ['literal', [3, 2]],
-        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.5, 10, 0.9, 14, 1.4],
-        'line-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0, 6.5, 0.7, 12, 0.85] } });
+      paint: { 'line-color': C.admin, 'line-dasharray': ['literal', [2.2, 1.6]],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.55, 10, 0.85, 14, 1.15],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0, 6.6, 0.8, 12, 0.9] } });
 
   // ---------- Place & natural labels ----------
-  const sr = ['get', 'symbolrank'];
+  const sr = ['coalesce', ['get', 'symbolrank'], 16];
   paint(['continent-label', 'country-label'], 'text-color', C.text1);
+  layout('country-label', 'text-font', F.medium);
   paint('state-label', 'text-color', C.stateText);
-  paint('state-label', 'text-opacity', 0.85);
-  layout('state-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 3, 10, 5, 15, 7, 20, 9, T.size.state]);
-  layout('state-label', 'text-letter-spacing', 0.12);
+  paint('state-label', 'text-opacity', ['interpolate', ['linear'], ['zoom'], 3, 0.92, 7, 0.82, 8.6, 0]);
+  layout('state-label', 'text-font', F.bold);
+  layout('state-label', 'text-transform', 'uppercase');
+  layout('state-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 3, 11, 5, 15, 7, 19, 8.5, T.size.state]);
+  layout('state-label', 'text-letter-spacing', 0.14);
+  // Outdoors drops city labels at z15 and towns at z13. Keep them through street scale.
+  L('settlement-major-label').maxzoom = 22;
+  L('settlement-minor-label').maxzoom = 18;
+  L('settlement-subdivision-label').maxzoom = 17;
   layout('settlement-major-label', 'text-font', ['step', sr, ['literal', F.bold], 8, ['literal', F.medium]]);
   layout('settlement-major-label', 'text-size', ['interpolate', ['linear'], ['zoom'],
     4, ['step', sr, 13, 8, 11], 8, ['step', sr, T.size.majorCity, 8, T.size.city, 11, T.size.town],
@@ -268,12 +319,19 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
   const secondaryLabels = ['airport-label', 'transit-label', 'natural-point-label', 'natural-line-label', 'block-number-label', 'building-number-label'];
   paint(secondaryLabels, 'text-color', C.text2);
   paint(['continent-label', 'country-label', 'state-label', 'settlement-major-label', 'settlement-minor-label', 'settlement-subdivision-label', ...secondaryLabels], 'text-halo-color', C.halo);
-  paint(['state-label', 'settlement-major-label', 'settlement-minor-label', 'settlement-subdivision-label', 'airport-label', 'natural-point-label', 'natural-line-label'], 'text-halo-width', 1.4);
-  paint(['settlement-major-label', 'settlement-minor-label', 'settlement-subdivision-label', 'natural-point-label'], 'text-halo-blur', 0.3);
+  paint(['state-label', 'settlement-major-label', 'settlement-minor-label', 'settlement-subdivision-label', 'airport-label', 'natural-point-label', 'natural-line-label', 'country-label'], 'text-halo-width', 1.5);
+  paint(['continent-label', 'country-label', 'state-label', 'settlement-major-label', 'settlement-minor-label', 'settlement-subdivision-label', 'natural-point-label', 'natural-line-label'], 'text-halo-blur', 0);
   paint(['water-point-label', 'water-line-label', 'waterway-label'], 'text-color', C.waterText);
   paint(['water-point-label', 'water-line-label', 'waterway-label'], 'text-halo-color', C.waterHalo);
+  paint(['water-point-label', 'water-line-label', 'waterway-label'], 'text-halo-width', 1.5);
+  paint(['water-point-label', 'water-line-label', 'waterway-label'], 'text-halo-blur', 0);
   layout(['water-point-label', 'water-line-label', 'waterway-label'], 'text-font', F.italic);
-  layout('waterway-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 13, T.size.water - 1, 18, T.size.water + 2]);
+  layout('water-point-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 3, 12, 6, 14, 10, 15, 14, 17]);
+  layout('water-line-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 4, 11, 8, 13, 12, 15]);
+  layout('waterway-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 13, T.size.water, 18, T.size.water + 2]);
+  layout('natural-line-label', 'text-font', F.italic);
+  layout('natural-point-label', 'text-font', F.medium);
+  layout('natural-line-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 5, 11, 10, 13, 14, 15]);
   // County and township labels (Census), below settlement labels in collision priority.
   insertBelow('settlement-subdivision-label',
     { id: 'hb-township-label', type: 'symbol', source: 'hb-boundaries', 'source-layer': 'township_labels', metadata: group('Place labels, place-labels'),
@@ -286,19 +344,41 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
         'text-size': ['interpolate', ['linear'], ['zoom'], 7, T.size.county - 2, 9, T.size.county, 11, T.size.county + 1],
         'text-transform': 'uppercase', 'text-letter-spacing': 0.15, 'text-max-width': 7, 'text-padding': 10,
         'symbol-sort-key': ['-', ['get', 'area_km2']] },
-      paint: { 'text-color': C.text2, 'text-opacity': 0.85, 'text-halo-color': C.halo, 'text-halo-width': 1.4 } });
+      paint: { 'text-color': C.text2, 'text-opacity': 0.9, 'text-halo-color': C.halo, 'text-halo-width': 1.6, 'text-halo-blur': 0 } });
 
   // ---------- Points of interest: essential services only ----------
-  const keepMaki = ['hospital', 'doctor', 'police', 'fire-station', 'shelter', 'pharmacy', 'grocery', 'fuel', 'charging-station', 'drinking-water',
-    'water', 'airport', 'airfield', 'heliport', 'campsite', 'park', 'picnic-site', 'toilet', 'town-hall', 'information'];
-  andFilter('poi-label', ['any', ['match', ['get', 'maki'], keepMaki, true, false], ['match', ['get', 'type'], ['Trailhead', 'Trail Head', 'Ranger Station'], true, false]]);
-  const emergency = ['match', ['get', 'maki'], ['hospital', 'police', 'fire-station', 'shelter'], true, false];
+  // Airports use airport-label (icon + name). poi-label keeps the other essential services.
+  // The Outdoors filter hides low filterrank until z16+, and its icon-opacity hides the
+  // most important sizeranks, so both are replaced.
+  const emergencyMaki = ['hospital', 'police', 'fire-station', 'shelter'];
+  L('poi-label').minzoom = 12;
+  L('poi-label').filter = ['any',
+    ['match', ['get', 'maki'], emergencyMaki, true, false],
+    ['all', ['>=', ['zoom'], 13], ['match', ['get', 'maki'], ['doctor', 'pharmacy', 'fuel', 'charging-station', 'drinking-water', 'water', 'campsite', 'grocery', 'town-hall'], true, false]],
+    ['all', ['>=', ['zoom'], 14], ['any',
+      ['match', ['get', 'maki'], ['park', 'picnic-site', 'toilet', 'information'], true, false],
+      ['match', ['get', 'type'], ['Trailhead', 'Trail Head', 'Ranger Station'], true, false]]]];
+  const emergency = ['match', ['get', 'maki'], emergencyMaki, true, false];
   layout('poi-label', 'visibility', visibleIf('showEssentialServices'));
+  layout('poi-label', 'icon-size', ['interpolate', ['linear'], ['zoom'], 12, 0.9, 16, 1.05]);
+  layout('poi-label', 'text-optional', true);
+  layout('poi-label', 'text-font', ['case', emergency, ['literal', F.bold], ['literal', F.medium]]);
+  layout('poi-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 12, 11, 16, 12, 18, 13]);
+  paint('poi-label', 'icon-opacity', 1);
   paint('poi-label', 'text-color', ['case', emergency, C.emergency, C.text2]);
   paint('poi-label', 'text-halo-color', C.halo);
-  paint('poi-label', 'text-halo-width', 1.2);
-  layout('poi-label', 'text-font', ['case', emergency, ['literal', F.bold], ['literal', F.medium]]);
-  layout('poi-label', 'text-size', ['interpolate', ['linear'], ['zoom'], 12, 10, 16, 11.5, 18, 12.5]);
+  paint('poi-label', 'text-halo-width', 1.5);
+  paint('poi-label', 'text-halo-blur', 0);
+  if (has('airport-label')) {
+    layout('airport-label', 'visibility', visibleIf('showEssentialServices'));
+    layout('airport-label', 'text-font', F.medium);
+    layout('airport-label', 'icon-size', 1);
+    paint('airport-label', 'text-color', C.text1);
+    paint('airport-label', 'icon-opacity', 1);
+    paint('airport-label', 'text-halo-color', C.halo);
+    paint('airport-label', 'text-halo-width', 1.5);
+    paint('airport-label', 'text-halo-blur', 0);
+  }
 
   // ---------- Coordinate grids ----------
   // Spacing filters use an exact modulo on each line's coordinate value, because the interval
@@ -306,7 +386,14 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
   const stepFilter = (kind, cfgKey, pred) => {
     const auto = AUTO[kind];
     const s = (a) => ['case', ['==', cfg(cfgKey), 0], a, cfg(cfgKey)];
-    const major = (spacing) => ['match', spacing, ...MAJOR[kind].flat(), MAJOR[kind][MAJOR[kind].length - 1][1]];
+    // `match` only allows integer labels, but mile and arc-minute spacings include 0.25, 0.5, 2.5 and 7.5.
+    const major = (spacing) => {
+      const pairs = MAJOR[kind];
+      const expr = ['case'];
+      for (const [input, output] of pairs) expr.push(['==', spacing, input], output);
+      expr.push(pairs[pairs.length - 1][1]);
+      return expr;
+    };
     const out = ['step', ['zoom'], pred(s(auto[0][1]), major(s(auto[0][1])))];
     for (const [z, a] of auto.slice(1)) out.push(z, pred(s(a), major(s(a))));
     return out;
@@ -316,15 +403,15 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
     id, type: 'line', source: 'hb-grid', 'source-layer': layer, metadata: group('Coordinate grids'),
     filter: ['all', extraFilter || true, stepFilter(kind, cfgSpacing, (s, m) => isMajor ? mult(valueProp, m) : ['all', mult(valueProp, s), ['!', mult(valueProp, m)]])],
     layout: { visibility: visibleIf(cfgShow), 'line-join': 'round' },
-    paint: { 'line-color': color, 'line-opacity': isMajor ? 0.8 : 0.5,
-      'line-width': isMajor ? ['interpolate', ['linear'], ['zoom'], 4, 0.8, 14, 1.4] : ['interpolate', ['linear'], ['zoom'], 4, 0.4, 14, 0.7] },
+    paint: { 'line-color': color, 'line-opacity': isMajor ? 0.62 : 0.32,
+      'line-width': isMajor ? ['interpolate', ['linear'], ['zoom'], 4, 0.7, 14, 1.15] : ['interpolate', ['linear'], ['zoom'], 4, 0.35, 14, 0.6] },
   });
   const gridLabel = (id, kind, layer, valueProp, cfgShow, cfgSpacing, color, extraFilter) => ({
     id, type: 'symbol', source: 'hb-grid', 'source-layer': layer, metadata: group('Coordinate grids'),
     filter: ['all', extraFilter || true, stepFilter(kind, cfgSpacing, (s, m) => mult(valueProp, m))],
-    layout: { visibility: visibleIf(cfgShow), 'symbol-placement': 'line', 'symbol-spacing': 400, 'text-field': ['get', 'label'],
-      'text-font': F.medium, 'text-size': 10, 'text-keep-upright': true, 'text-max-angle': 20, 'text-padding': 4 },
-    paint: { 'text-color': color, 'text-halo-color': C.grid.labelHalo, 'text-halo-width': 1.5 },
+    layout: { visibility: visibleIf(cfgShow), 'symbol-placement': 'line', 'symbol-spacing': 480, 'text-field': ['get', 'label'],
+      'text-font': F.medium, 'text-size': 11, 'text-keep-upright': true, 'text-max-angle': 25, 'text-padding': 6 },
+    paint: { 'text-color': color, 'text-halo-color': C.grid.labelHalo, 'text-halo-width': 1.75, 'text-halo-blur': 0 },
   });
   const notGzd = ['!=', ['get', 'axis'], 'gzd'];
   insertAbove('admin-0-boundary-disputed',
@@ -347,9 +434,10 @@ export function applyHomebase(base, { tokens: T, provider, zoom: zoomCfg, mode =
       paint: { 'text-color': C.grid.gzd, 'text-opacity': 0.75, 'text-halo-color': C.grid.labelHalo, 'text-halo-width': 1.5 } });
 
   // ---------- Overlay slots ----------
-  // Empty anchor layers (a source-layer that never exists) give the app stable insertion points
-  // for runtime overlays (overlays/overlays.mjs) without touching basemap layer ids.
-  const slot = (id) => ({ id, type: 'line', source: L('road-minor').source, 'source-layer': 'homebase_slot', metadata: group('Overlay slots'),
+  // Invisible anchors for runtime overlays (overlays/overlays.mjs). They use a real source-layer
+  // and a filter that matches nothing, so GL JS does not error on a missing source-layer.
+  const slot = (id) => ({ id, type: 'line', source: L('road-minor').source, 'source-layer': 'road', metadata: group('Overlay slots'),
+    filter: ['==', ['literal', 'homebase-slot'], ''],
     layout: { visibility: 'none' }, paint: {} });
   insertBelow(style.layers.find((l) => /^(tunnel|road)-/.test(l.id) && l.type === 'line').id, slot('hb-slot-areas'));
   insertBelow('contour-label', slot('hb-slot-lines'));   // contour-label is the lowest of the label stack

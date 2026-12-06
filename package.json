@@ -12,7 +12,10 @@
     "data": "npm run grid && npm run boundaries",
     "tilesets:grid": "node scripts/tilesets/publish.mjs homebase-grid",
     "tilesets:boundaries": "node scripts/tilesets/publish.mjs homebase-boundaries",
-    "push": "npm run check && node scripts/push.mjs"
+    "push": "npm run check && node scripts/push.mjs",
+    "dev": "vite --config preview/vite.config.ts",
+    "typecheck": "tsc -p preview/tsconfig.json --noEmit",
+    "test:preview": "node --test scripts/preview.test.mjs scripts/grid/accuracy.test.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {
@@ -30,5 +33,10 @@
   "type": "module",
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "mapbox-gl": "^3.36.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
   }
 }

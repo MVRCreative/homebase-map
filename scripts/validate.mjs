@@ -3,8 +3,8 @@
 //   node scripts/validate.mjs [build/homebase-topographic.mapbox.json]
 // Exits non-zero on any error. Writes build/validation-report.json.
 import fs from 'node:fs';
-import mbSpec from '@mapbox/mapbox-gl-style-spec';
-import mlSpec from '@maplibre/maplibre-gl-style-spec';
+import * as mbSpec from '@mapbox/mapbox-gl-style-spec';
+import * as mlSpec from '@maplibre/maplibre-gl-style-spec';
 
 const file = process.argv[2] || 'build/homebase-topographic.mapbox.json';
 const style = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -77,6 +77,7 @@ if (style.projection?.name !== 'mercator') errors.push('projection is not mercat
 if (style.pitch !== 0 || style.bearing !== 0) errors.push('pitch/bearing not zero');
 if (style.fog || style.terrain) errors.push('fog/terrain present');
 if (style.layers.some((l) => l.type === 'fill-extrusion' && l.layout?.visibility !== 'none')) errors.push('visible 3D extrusion layer');
+if (!String(style.glyphs || '').endsWith('.pbf')) errors.push('glyphs URL must end in .pbf or labels cannot load');
 
 // 7. Zoom ranges sane
 for (const l of style.layers) if (l.minzoom !== undefined && l.maxzoom !== undefined && l.minzoom >= l.maxzoom) errors.push(`${l.id}: minzoom ≥ maxzoom`);

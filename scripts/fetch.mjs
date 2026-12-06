@@ -7,20 +7,27 @@
 //
 // Backups are read-only snapshots; nothing is ever written back to the source style.
 import fs from 'node:fs';
-import { loadEnv, requireToken, api } from './lib/mapbox.mjs';
+import { loadEnv, api } from './lib/mapbox.mjs';
 
 const env = loadEnv();
-requireToken(env);
+const readToken = env.token?.startsWith('sk.') ? env.token : env.publicToken?.startsWith('pk.') ? env.publicToken : null;
+if (!readToken) {
+  console.error('Need MAPBOX_SECRET_TOKEN (sk.…) or MAPBOX_PUBLIC_TOKEN (pk.…) in .env — see .env.example');
+  process.exit(2);
+}
+const readEnv = { ...env, token: readToken };
 fs.mkdirSync('vendor', { recursive: true });
 fs.mkdirSync('backups', { recursive: true });
 const stamp = new Date().toISOString().slice(0, 10);
 const strip = (s) => { delete s.created; delete s.modified; return s; };
 
-const base = await api(env, 'GET', '/styles/v1/mapbox/outdoors-v12');
+const base = await api(readEnv, 'GET', '/styles/v1/mapbox/outdoors-v12');
 fs.writeFileSync('vendor/mapbox-outdoors-v12.json', JSON.stringify(strip(base), null, 2) + '\n');
 console.log(`vendor/mapbox-outdoors-v12.json  (${base.layers.length} layers)`);
 
-if (env.sourceStyleId) {
+if (env.sourceStyleId && !env.token?.startsWith('sk.')) {
+  console.warn('MAPBOX_SECRET_TOKEN missing — skipped backup of HB_SOURCE_STYLE_ID');
+} else if (env.sourceStyleId) {
   for (const [kind, path] of [['draft', `/styles/v1/${env.username}/${env.sourceStyleId}/draft`], ['published', `/styles/v1/${env.username}/${env.sourceStyleId}`]]) {
     const file = `backups/${stamp}-${env.sourceStyleId}-${kind}.json`;
     if (fs.existsSync(file) && !process.argv.includes('--force')) { console.log(`${file} exists (use --force to overwrite)`); continue; }

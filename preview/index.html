@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Homebase Topographic — local preview</title>
+</head>
+<body>
+  <aside>
+    <h1>Homebase Topographic</h1>
+    <p class="lede">Local preview. Layer toggles change style configuration only. Nothing is published.</p>
+    <div id="setup"></div>
+    <h2>Review scale</h2>
+    <div class="views" id="views" role="group" aria-label="Review scale"></div>
+    <fieldset id="layers">
+      <legend>Layers</legend>
+    </fieldset>
+    <h2>Not generated</h2>
+    <ul id="missing"></ul>
+    <p class="attrib">© Mapbox © OpenStreetMap contributors. Boundaries: US Census Bureau.</p>
+  </aside>
+  <main>
+    <div id="map"></div>
+    <div id="north" role="img" aria-label="North is up">
+      <span>N</span>
+      <svg viewBox="0 0 12 16" width="12" height="16" aria-hidden="true">
+        <path d="M6 0 L12 16 L6 12 L0 16 Z" fill="currentColor" />
+      </svg>
+    </div>
+    <details id="legend">
+      <summary>Legend</summary>
+      <ul id="legend-body"></ul>
+    </details>
+    <p id="readout" aria-live="polite">Cursor —</p>
+    <ul id="errors" aria-live="assertive"></ul>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

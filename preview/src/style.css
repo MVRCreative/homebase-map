@@ -1,0 +1,142 @@
+:root {
+  color-scheme: light;
+  --land: #F3F0E5;
+  --text: #252B2A;
+  --muted: #626860;
+  --line: #C6C1B6;
+  --emergency: #A33A2E;
+  --water: #3E6474;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex;
+  background: var(--land);
+  color: var(--text);
+  font: 14px/1.45 "Avenir Next", "Segoe UI", sans-serif;
+}
+aside {
+  width: 300px;
+  flex: none;
+  overflow: auto;
+  padding: 20px 18px 28px;
+  border-right: 1px solid var(--line);
+}
+h1 { font-size: 18px; font-weight: 650; letter-spacing: 0.01em; margin: 0 0 4px; }
+h2, legend {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+h2 { margin: 22px 0 8px; }
+p { margin: 0; }
+.lede { color: var(--muted); }
+#setup { display: grid; gap: 6px; margin-top: 12px; }
+#setup:empty { display: none; }
+#setup p { padding: 8px 10px; background: white; border: 1px solid var(--line); }
+#setup .bad { border-color: var(--emergency); }
+.views { display: flex; flex-wrap: wrap; gap: 6px; }
+button {
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+button[aria-pressed="true"] { background: var(--text); color: var(--land); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+fieldset { border: 0; margin: 18px 0 0; padding: 0; display: grid; gap: 8px; }
+legend { padding: 0; margin: 0 0 8px; }
+.layer { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+.layer label { display: flex; align-items: center; gap: 8px; }
+.badge {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.badge.missing { color: var(--emergency); }
+#missing { margin: 0; padding-left: 18px; color: var(--muted); }
+#missing li { margin: 4px 0; }
+.attrib { margin-top: 22px; color: var(--muted); font-size: 12px; }
+main { position: relative; flex: 1; min-width: 0; }
+#map { position: absolute; inset: 0; }
+#readout, #errors, #north, #legend {
+  position: absolute;
+  z-index: 2;
+  margin: 0;
+  background: rgba(243, 240, 229, 0.92);
+  border: 1px solid var(--line);
+}
+#north {
+  top: 12px;
+  right: 12px;
+  width: 40px;
+  height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+#legend {
+  right: 12px;
+  bottom: 12px;
+  width: 196px;
+  padding: 6px 10px 8px;
+}
+#legend summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+#legend summary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+#legend-body { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 5px; }
+#legend-body li { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.swatch { width: 28px; height: 0; border-top: 3px solid var(--text); flex: none; }
+.swatch.road-interstate { border-top: 4px solid #C18A42; }
+.swatch.road-us { border-top: 3px solid #D5AD65; }
+.swatch.road-state { border-top: 3px solid #E4CA91; }
+.swatch.road-arterial { border-top: 2px solid #BDB6A5; }
+.swatch.road-street { border-top: 2px solid #FFFFFF; box-shadow: 0 0 0 1px #B8B1A0; }
+.swatch.road-unpaved { border-top: 2px dashed #A69B85; }
+.swatch.road-trail { border-top: 2px dashed #7E6E52; }
+.swatch.contour-index { border-top: 2px solid #8F8263; }
+.swatch.contour { border-top: 1px solid #A69A7D; }
+.swatch.boundary-state { border-top: 2px dashed #6C7066; }
+.swatch.boundary-county { border-top: 2px dashed #8A8E82; }
+.swatch.boundary-municipal { border-top: 2px dotted #8A8E82; }
+.swatch.service { width: 8px; height: 8px; border: 0; border-radius: 8px; background: var(--emergency); margin-left: 10px; }
+#readout {
+  left: 12px;
+  bottom: 52px;
+  padding: 6px 8px;
+  font-variant-numeric: tabular-nums;
+}
+#errors {
+  right: 60px;
+  top: 12px;
+  max-width: 360px;
+  padding: 8px 12px 8px 24px;
+  color: var(--emergency);
+}
+#errors:empty { display: none; }
+.mapboxgl-ctrl-attrib, .mapboxgl-ctrl-scale { font: 12px/1.3 "Avenir Next", "Segoe UI", sans-serif; }
+
+@media (max-width: 800px) {
+  body { display: block; }
+  aside { width: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  main { height: 70vh; }
+}

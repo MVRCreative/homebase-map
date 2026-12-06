@@ -13,6 +13,7 @@ export function loadEnv(file = '.env') {
     username: process.env.MAPBOX_USERNAME,
     sourceStyleId: process.env.HB_SOURCE_STYLE_ID,
     devStyleId: process.env.HB_DEV_STYLE_ID,
+    publicToken: process.env.MAPBOX_PUBLIC_TOKEN,
   };
   return env;
 }
