@@ -127,14 +127,12 @@ npm run push                 # validate, then deploy to the DEVELOPMENT style (H
    `HB_SOURCE_STYLE_ID`. Publishing to production is a separate, deliberate step.
 4. `npm run dev` opens the local preview at http://127.0.0.1:4173. The map uses the built
    Homebase Topographic style (flat Mercator, north-up), centered on the Michigan extent.
-   Pan, zoom, a mile scale bar, a north mark, and a live cursor readout are on. A collapsed
-   legend sits on the map. The layer control toggles topography, contours, elevation labels,
-   county and municipal boundaries, township labels, the three coordinate grids, and
-   essential-service POIs through style configuration. The Design workspace edits
-   `design/tokens.json` and previews the same style locally. The Coverage workspace keeps
-   station records out of that style. Essential services, waypoints, and weather alerts are
-   runtime layers, not style changes. Data provenance and record counts are in the Data sources
-   panel. Neither workspace publishes to Mapbox, and the preview does not modify Mapbox Studio.
+   The map fills the window. Pan, zoom, a mile scale bar, a north mark, and a live cursor
+   readout stay on the map. Layers, grids, communications, waypoints, and design open as
+   panels and do not move the map. The design panel edits `design/tokens.json` and previews
+   the same style locally. Station records stay out of that style. Essential services,
+   waypoints, and weather alerts are runtime layers. Saving an image or printing leaves the
+   controls off the map. The preview does not modify Mapbox Studio.
    Saving `design/tokens.json`, `design/homebase.mjs`, `config/zoom.json`, or
    `providers/mapbox.json` rebuilds that local style and hot-reloads the map. `npm run dev`
    never runs `npm run push`. Until the grid and boundary tilesets are published, those layers

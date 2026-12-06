@@ -3,69 +3,189 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Homebase Topographic — local preview</title>
+  <title>Homebase</title>
 </head>
-<body>
-  <aside>
-    <h1>Homebase Topographic</h1>
-    <p class="lede">Local preview and design editor. Nothing is published to Mapbox.</p>
-    <div class="workspaces" role="tablist" aria-label="Workspace">
-      <button type="button" data-workspace="map" aria-pressed="true">Map</button>
-      <button type="button" data-workspace="design">Design</button>
-      <button type="button" data-workspace="coverage">Coverage</button>
+<body class="reticle-cursor">
+  <div id="map"></div>
+  <div id="reticle" hidden aria-hidden="true">
+    <div class="hair hair-x"></div>
+    <div class="hair hair-y"></div>
+    <div class="ring"></div>
+    <span class="edge left"></span>
+    <span class="edge right"></span>
+    <span class="edge top"></span>
+    <span class="edge bottom"></span>
+  </div>
+  <div id="north" role="img" aria-label="North is up">
+    <span>N</span>
+    <svg viewBox="0 0 12 16" width="10" height="14" aria-hidden="true">
+      <path d="M6 0 L12 16 L6 12 L0 16 Z" fill="currentColor" />
+    </svg>
+  </div>
+  <details id="legend">
+    <summary>Legend</summary>
+    <ul id="legend-body"></ul>
+  </details>
+  <aside id="inspector" hidden></aside>
+  <div id="status">
+    <p id="readout">—</p>
+    <label>
+      <span class="sr">Coordinate format</span>
+      <select id="coord-format" aria-label="Coordinate format">
+        <option value="decimal">Decimal degrees</option>
+        <option value="dms">Degrees minutes seconds</option>
+        <option value="usng">USNG / MGRS</option>
+      </select>
+    </label>
+    <button type="button" id="crosshair-toggle" aria-pressed="false" title="Coordinate crosshair">Crosshair</button>
+  </div>
+  <ul id="errors" aria-live="assertive"></ul>
+  <aside id="panel" hidden>
+    <div id="panel-bar">
+      <strong id="panel-title">Layers</strong>
+      <button type="button" id="panel-close">Close</button>
     </div>
-    <div id="workspace-map">
-      <div id="setup"></div>
-      <h2>Review scale</h2>
-      <div class="views" id="views" role="group" aria-label="Review scale"></div>
-      <fieldset id="layers">
-        <legend>Layers</legend>
-      </fieldset>
-      <fieldset>
-        <legend>Essential services</legend>
-        <div id="services"></div>
-      </fieldset>
-      <details id="waypoints-panel">
-        <summary>Waypoints</summary>
-        <div id="waypoints"></div>
-      </details>
-      <details id="advisories-panel">
-        <summary>Weather alerts</summary>
-        <div id="advisories"></div>
-      </details>
+    <div id="panel-layers" hidden>
+      <div class="group collapsed" data-group="geography">
+        <div class="group-head">
+          <input type="checkbox" data-master="geography" checked aria-label="Geography" />
+          <button type="button" class="group-toggle" aria-expanded="false">Geography</button>
+        </div>
+        <div class="group-body">
+          <label class="check"><input type="checkbox" data-runtime="landcover" checked /> Land cover</label>
+          <label class="check"><input type="checkbox" data-runtime="water" checked /> Water</label>
+          <label class="check"><input type="checkbox" data-runtime="buildings" checked /> Building footprints</label>
+        </div>
+      </div>
+      <div class="group collapsed" data-group="transport">
+        <div class="group-head">
+          <input type="checkbox" data-master="transport" checked aria-label="Transportation" />
+          <button type="button" class="group-toggle" aria-expanded="false">Transportation</button>
+        </div>
+        <div class="group-body">
+          <label class="check"><input type="checkbox" data-runtime="highways" checked /> Highways</label>
+          <label class="check"><input type="checkbox" data-runtime="arterials" checked /> Arterials</label>
+          <label class="check"><input type="checkbox" data-runtime="streets" checked /> Streets</label>
+          <label class="check"><input type="checkbox" data-runtime="trails" checked /> Trails and unpaved roads</label>
+          <label class="check"><input type="checkbox" data-runtime="rail" checked /> Rail</label>
+        </div>
+      </div>
+      <div class="group collapsed" data-group="topography">
+        <div class="group-head">
+          <input type="checkbox" data-master="topography" checked aria-label="Topography" />
+          <button type="button" class="group-toggle" aria-expanded="false">Topography</button>
+        </div>
+        <div class="group-body">
+          <label class="check"><input type="checkbox" data-config="showHillshade" checked /> Hillshade</label>
+          <label class="check"><input type="checkbox" data-config="showContours" checked /> Contours</label>
+          <label class="check"><input type="checkbox" data-config="showElevationPoints" checked /> Elevation labels</label>
+        </div>
+      </div>
+      <div class="group collapsed" data-group="boundaries">
+        <div class="group-head">
+          <input type="checkbox" data-master="boundaries" checked aria-label="Boundaries" />
+          <button type="button" class="group-toggle" aria-expanded="false">Boundaries</button>
+        </div>
+        <div class="group-body">
+          <label class="check"><input type="checkbox" data-config="showCountyLines showCountyLabels" checked /> Counties</label>
+          <label class="check"><input type="checkbox" data-config="showMunicipalLines" checked /> Cities and townships</label>
+          <label class="check"><input type="checkbox" data-config="showTownshipLabels" /> Township names</label>
+        </div>
+      </div>
+      <div class="group collapsed" data-group="grids">
+        <div class="group-head">
+          <input type="checkbox" data-master="grids" aria-label="Coordinate grids" />
+          <button type="button" class="group-toggle" aria-expanded="false">Coordinate grids</button>
+        </div>
+        <div class="group-body">
+          <label class="check"><input type="checkbox" data-config="showGridImperial" /> Mile grid</label>
+          <label class="check"><input type="checkbox" data-config="showGridUSNG" /> USNG / MGRS</label>
+          <label class="check"><input type="checkbox" data-config="showGridLatLon" /> Latitude / longitude</label>
+        </div>
+      </div>
+      <div class="group collapsed" data-group="services">
+        <div class="group-head">
+          <input type="checkbox" data-master="essential" data-config="showEssentialServices" checked aria-label="Essential services" />
+          <button type="button" class="group-toggle" aria-expanded="false">Essential services</button>
+        </div>
+        <div class="group-body">
+          <div id="services"></div>
+        </div>
+      </div>
+      <div class="group collapsed" data-group="comms">
+        <div class="group-head">
+          <input type="checkbox" data-master="comms" checked aria-label="Communications" />
+          <button type="button" class="group-toggle" aria-expanded="false">Communications</button>
+        </div>
+        <div class="group-body">
+          <label class="check"><input type="checkbox" data-comms="markers" checked /> Stations</label>
+          <label class="check"><input type="checkbox" data-comms="coverage" checked /> Coverage areas</label>
+        </div>
+      </div>
+      <div class="group collapsed" data-group="waypoints">
+        <div class="group-head">
+          <input type="checkbox" data-master="routes" checked aria-label="Waypoints" />
+          <button type="button" class="group-toggle" aria-expanded="false">Waypoints</button>
+        </div>
+      </div>
+      <div class="group collapsed" data-group="weather">
+        <div class="group-head">
+          <button type="button" class="group-toggle" aria-expanded="false">Weather advisories</button>
+        </div>
+        <div class="group-body">
+          <div id="advisories"></div>
+        </div>
+      </div>
+      <div id="views" class="views" role="group" aria-label="Map scale"></div>
       <details id="data-sources">
-        <summary>Data sources</summary>
+        <summary>Sources</summary>
         <div id="data-sources-body"></div>
       </details>
     </div>
-    <div id="workspace-design" hidden>
-      <p class="lede">Adjust the design tokens. The map updates locally. Save writes design/tokens.json.</p>
-      <div class="editor-actions" id="editor-actions"></div>
-      <p id="editor-status" class="lede"></p>
-      <div id="editor"></div>
-    </div>
-    <div id="workspace-coverage" hidden>
-      <p class="lede">Coverage is separate from the map style. Michigan is the starting region. No repeater data is invented.</p>
+    <div id="panel-comms" hidden>
       <div id="coverage"></div>
     </div>
-    <p class="attrib">© Mapbox © OpenStreetMap contributors. Boundaries: US Census Bureau. Structures: USGS. Airports: OurAirports. Weather radio and alerts: NOAA / NWS.</p>
-  </aside>
-  <main>
-    <div id="map"></div>
-    <div id="north" role="img" aria-label="North is up">
-      <span>N</span>
-      <svg viewBox="0 0 12 16" width="12" height="16" aria-hidden="true">
-        <path d="M6 0 L12 16 L6 12 L0 16 Z" fill="currentColor" />
-      </svg>
+    <div id="panel-waypoints" hidden>
+      <div id="waypoints"></div>
     </div>
-    <details id="legend">
-      <summary>Legend</summary>
-      <ul id="legend-body"></ul>
-    </details>
-    <aside id="inspector" hidden></aside>
-    <p id="readout" aria-live="polite">Cursor —</p>
-    <ul id="errors" aria-live="assertive"></ul>
-  </main>
+    <div id="panel-design" hidden>
+      <div class="editor-actions" id="editor-actions"></div>
+      <p id="editor-status" class="quiet"></p>
+      <div id="editor"></div>
+    </div>
+  </aside>
+  <nav id="toolbar" aria-label="Map tools">
+    <button type="button" data-tool="pan" aria-pressed="true" title="Pan" aria-label="Pan">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v5.5M12 15v5.5M3.5 12h5.5M15 12h5.5"/><circle cx="12" cy="12" r="2.2"/></svg>
+    </button>
+    <button type="button" data-tool="waypoints" aria-pressed="false" title="Waypoints" aria-label="Waypoints">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 20.2 12 12 20.8 3.8 12Z"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>
+    </button>
+    <button type="button" data-panel="layers" aria-expanded="false" title="Layers" aria-label="Layers">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 20 8.2 12 12.4 4 8.2Z"/><path d="M4 12 12 16.2 20 12"/><path d="M4 15.6 12 19.8 20 15.6"/></svg>
+    </button>
+    <button type="button" data-panel="layers" data-group="grids" aria-expanded="false" title="Coordinate grids" aria-label="Coordinate grids">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5Z"/><path d="M5 9.7h14M5 14.3h14M9.7 5v14M14.3 5v14"/></svg>
+    </button>
+    <button type="button" data-panel="comms" aria-expanded="false" title="Communications" aria-label="Communications">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5v-7"/><path d="M8.2 20.5h7.6"/><path d="M12 13.5a4.2 4.2 0 0 1-4.2-4.2M12 13.5a4.2 4.2 0 0 0 4.2-4.2"/><circle cx="12" cy="6.2" r="1.3" fill="currentColor" stroke="none"/></svg>
+    </button>
+    <button type="button" data-panel="waypoints" aria-expanded="false" title="Saved places" aria-label="Saved places">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s6-5.1 6-10a6 6 0 1 0-12 0c0 4.9 6 10 6 10Z"/><circle cx="12" cy="11" r="1.8"/></svg>
+    </button>
+    <button type="button" data-panel="design" aria-expanded="false" title="Design" aria-label="Design">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2.1"/><circle cx="15" cy="16" r="2.1"/></svg>
+    </button>
+    <div class="tool-group">
+      <button type="button" data-action="export" aria-expanded="false" title="Export map" aria-label="Export map">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V4h10v4"/><path d="M6 17H4V9h16v8h-2"/><path d="M7 13h10v7H7Z"/></svg>
+      </button>
+      <div id="export-menu" hidden role="menu">
+        <button type="button" id="export-png">Save image</button>
+        <button type="button" id="export-print">Print</button>
+      </div>
+    </div>
+  </nav>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

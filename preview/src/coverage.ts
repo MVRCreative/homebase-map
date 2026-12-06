@@ -1,7 +1,9 @@
 import type { Feature, FeatureCollection } from 'geojson';
 import type { GeoJSONFeature, GeoJSONSource, Map as MapboxMap } from 'mapbox-gl';
+import { labelAt, shownAt, symbolById, symbolUrl } from '../../cartography/symbols.mjs';
 import { importAuthorizedFile } from '../../coverage/adapters.mjs';
-import { ESTIMATE_DISCLAIMER, HYPOTHETICAL_DISCLAIMER, PUBLISHED_DISCLAIMER, STATION_CATEGORIES, circlePolygon, csvToFeatures, featuresToCsv, publicExport, stationFeature, validateObservation, validateStation } from '../../coverage/model.mjs';
+import { ESTIMATE_DISCLAIMER, HYPOTHETICAL_DISCLAIMER, PUBLISHED_DISCLAIMER, STATION_CATEGORIES, circlePolygon, coverageStatement, csvToFeatures, featuresToCsv, publicExport, stationFeature, validateObservation, validateStation } from '../../coverage/model.mjs';
+import { installSymbols } from './symbols';
 import { PROVIDERS } from '../../data/providers.mjs';
 
 interface StationRecord {
@@ -73,11 +75,11 @@ interface DatasetCount {
 
 const STORAGE_KEY = 'homebase.coverage.v1';
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
-const LAYERS = ['hb-cov-cluster', 'hb-cov-count', 'hb-cov-estimate', 'hb-cov-estimate-line', 'hb-cov-hypothetical', 'hb-cov-hypothetical-line', 'hb-cov-published', 'hb-cov-published-line', 'hb-cov-station', 'hb-cov-label', 'hb-cov-name', 'hb-cov-observation'];
+const LAYERS = ['hb-cov-estimate', 'hb-cov-estimate-line', 'hb-cov-hypothetical', 'hb-cov-hypothetical-line', 'hb-cov-published', 'hb-cov-published-line', 'hb-cov-station', 'hb-cov-observation'];
 const DEFAULT_VIEW: CoverageView = {
   markers: true,
   estimated: true,
-  hypothetical: true,
+  hypothetical: false,
   published: true,
   observations: true,
   amateur_repeater: true,
@@ -92,11 +94,14 @@ export function mountCoverage(options: {
   inspector: HTMLElement;
   getMap: () => MapboxMap | undefined;
   report: (message: string) => void;
+  onView?: (view: CoverageView) => void;
 }): {
   onStyleLoad: () => void;
   handleMapClick: (longitude: number, latitude: number, features: GeoJSONFeature[]) => boolean;
+  setMarkers: (on: boolean) => void;
+  setCoverage: (on: boolean) => void;
 } {
-  const { root, inspector, getMap, report } = options;
+  const { root, inspector, getMap, report, onView } = options;
   let stations: StationRecord[] = [];
   let publicStations: StationRecord[] = [];
   let observations: ObservationRecord[] = [];
@@ -107,6 +112,8 @@ export function mountCoverage(options: {
   let picking = false;
   let query = '';
   let saveTimer = 0;
+  let signature = '';
+  let zoomBound = false;
   const view: CoverageView = { ...DEFAULT_VIEW };
 
   render();
@@ -116,8 +123,8 @@ export function mountCoverage(options: {
     root.replaceChildren();
     root.append(
       section('Layers', true, layerBlock()),
-      section('Coverage', true, coverageNote()),
-      section('Stations', true, stationForm(), searchField(), listBlock(), observationForm(), transferBlock()),
+      section('Coverage', false, coverageNote()),
+      section('Stations', false, stationForm(), searchField(), listBlock(), observationForm(), transferBlock()),
       section('Data sources', false, dataBlock()),
     );
     paintInspector();
@@ -145,14 +152,14 @@ export function mountCoverage(options: {
       syncMap();
       const list = root.querySelector('#station-list');
       list?.replaceWith(listBlock());
-    }, category?.color);
+    }, key === 'personal' ? 'personal_field' : category?.id);
   }
 
   function coverageNote(): HTMLElement {
     const note = document.createElement('div');
     const estimated = document.createElement('p');
     estimated.className = 'editor-note';
-    estimated.textContent = 'A transparent circle shows a range that came with the record. None is added when a directory does not include one. Overlapping circles are not a coverage prediction.';
+    estimated.textContent = 'A circle is drawn only when that record includes a radius. Station markers stay on when coverage is hidden.';
     const hypothetical = document.createElement('p');
     hypothetical.className = 'editor-note';
     hypothetical.textContent = HYPOTHETICAL_DISCLAIMER;
@@ -494,7 +501,7 @@ export function mountCoverage(options: {
       station.source ? `Source ${station.source}` : '',
       station.fetched_at ? `Record retrieved ${station.fetched_at}` : '',
       station.verified_at ? `Verified ${station.verified_at}` : '',
-      station.radius_m ? ESTIMATE_DISCLAIMER : '',
+      coverageStatement(station),
       planningRadius(station) ? HYPOTHETICAL_DISCLAIMER : '',
       isPublic(station.id) ? 'Published record. Hide the layer to take it off the map.' : '',
       station.visibility === 'private' ? 'Private to this computer.' : '',
@@ -619,44 +626,78 @@ export function mountCoverage(options: {
   function onStyleLoad(): void {
     const map = getMap();
     if (!map) return;
-    if (!map.getSource('hb-cov-stations')) {
-      map.addSource('hb-cov-stations', { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 46, clusterMaxZoom: 8 });
-    }
-    if (!map.getSource('hb-cov-areas')) map.addSource('hb-cov-areas', { type: 'geojson', data: EMPTY });
-    if (!map.getSource('hb-cov-observations')) map.addSource('hb-cov-observations', { type: 'geojson', data: EMPTY });
-    const color = ['match', ['get', 'category'], ...STATION_CATEGORIES.flatMap((item) => [item.id, item.color]), '#626860'] as unknown as string;
-    if (!map.getLayer('hb-cov-estimate')) {
-      map.addLayer({ id: 'hb-cov-estimate', type: 'fill', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'estimated'], paint: { 'fill-color': color, 'fill-opacity': 0.18 } });
-      map.addLayer({ id: 'hb-cov-estimate-line', type: 'line', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'estimated'], paint: { 'line-color': color, 'line-width': 1.5, 'line-opacity': 0.7 } });
-      map.addLayer({ id: 'hb-cov-hypothetical', type: 'fill', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'hypothetical'], paint: { 'fill-color': color, 'fill-opacity': 0.1 } });
-      map.addLayer({ id: 'hb-cov-hypothetical-line', type: 'line', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'hypothetical'], paint: { 'line-color': color, 'line-width': 1.25, 'line-opacity': 0.85, 'line-dasharray': [1, 2] } });
-      map.addLayer({ id: 'hb-cov-published', type: 'fill', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'published'], paint: { 'fill-color': color, 'fill-opacity': 0.16 } });
-      map.addLayer({ id: 'hb-cov-published-line', type: 'line', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'published'], paint: { 'line-color': color, 'line-width': 1.8 } });
-    }
-    if (!map.getLayer('hb-cov-cluster')) {
-      map.addLayer({ id: 'hb-cov-cluster', type: 'circle', source: 'hb-cov-stations', filter: ['has', 'point_count'], paint: { 'circle-color': '#2F5D78', 'circle-radius': ['step', ['get', 'point_count'], 13, 15, 17, 40, 21], 'circle-opacity': 0.88 } });
-      map.addLayer({ id: 'hb-cov-count', type: 'symbol', source: 'hb-cov-stations', filter: ['has', 'point_count'], layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 11, 'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'] }, paint: { 'text-color': '#F3F0E5' } });
-    }
-    if (!map.getLayer('hb-cov-station')) {
-      map.addLayer({ id: 'hb-cov-station', type: 'circle', source: 'hb-cov-stations', filter: ['!', ['has', 'point_count']], paint: { 'circle-radius': 6, 'circle-color': color, 'circle-stroke-color': '#F3F0E5', 'circle-stroke-width': 1.5 } });
-      map.addLayer({ id: 'hb-cov-label', type: 'symbol', source: 'hb-cov-stations', filter: ['!', ['has', 'point_count']], layout: { 'text-field': ['get', 'glyph'], 'text-size': 11, 'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'] }, paint: { 'text-color': '#F3F0E5' } });
-      map.addLayer({ id: 'hb-cov-name', type: 'symbol', source: 'hb-cov-stations', filter: ['!', ['has', 'point_count']], minzoom: 10, layout: { 'text-field': ['coalesce', ['get', 'name'], ['get', 'callsign']], 'text-size': 11, 'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'], 'text-offset': [0, 1.15], 'text-anchor': 'top', 'text-optional': true }, paint: { 'text-color': '#252B2A', 'text-halo-color': '#F3F0E5', 'text-halo-width': 1.2 } });
-    }
-    if (!map.getLayer('hb-cov-observation')) {
-      map.addLayer({
-        id: 'hb-cov-observation', type: 'circle', source: 'hb-cov-observations',
-        paint: { 'circle-radius': 4, 'circle-color': ['match', ['get', 'result'], 'success', '#3E6B4F', '#A33A2E'], 'circle-stroke-color': '#F3F0E5', 'circle-stroke-width': 1 },
-      });
-    }
-    syncMap();
+    void installSymbols(map).then(() => {
+      if (!map.getSource('hb-cov-stations')) map.addSource('hb-cov-stations', { type: 'geojson', data: EMPTY });
+      if (!map.getSource('hb-cov-areas')) map.addSource('hb-cov-areas', { type: 'geojson', data: EMPTY });
+      if (!map.getSource('hb-cov-observations')) map.addSource('hb-cov-observations', { type: 'geojson', data: EMPTY });
+      const color = ['match', ['get', 'category'], ...STATION_CATEGORIES.flatMap((item) => [item.id, item.color]), '#626860'] as unknown as string;
+      if (!map.getLayer('hb-cov-estimate')) {
+        map.addLayer({ id: 'hb-cov-estimate', type: 'fill', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'estimated'], paint: { 'fill-color': color, 'fill-opacity': 0.1 } });
+        map.addLayer({ id: 'hb-cov-estimate-line', type: 'line', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'estimated'], paint: { 'line-color': color, 'line-width': 1, 'line-opacity': 0.55 } });
+        map.addLayer({ id: 'hb-cov-hypothetical', type: 'fill', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'hypothetical'], paint: { 'fill-color': color, 'fill-opacity': 0.08 } });
+        map.addLayer({ id: 'hb-cov-hypothetical-line', type: 'line', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'hypothetical'], paint: { 'line-color': color, 'line-width': 1, 'line-opacity': 0.7, 'line-dasharray': [1.2, 1.4] } });
+        map.addLayer({ id: 'hb-cov-published', type: 'fill', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'published'], paint: { 'fill-color': color, 'fill-opacity': 0.1 } });
+        map.addLayer({ id: 'hb-cov-published-line', type: 'line', source: 'hb-cov-areas', filter: ['==', ['get', 'coverage_kind'], 'published'], paint: { 'line-color': color, 'line-width': 1.25, 'line-opacity': 0.7 } });
+      }
+      if (!map.getLayer('hb-cov-station')) {
+        map.addLayer({
+          id: 'hb-cov-station', type: 'symbol', source: 'hb-cov-stations', minzoom: 6,
+          layout: {
+            'icon-image': ['get', 'symbol'],
+            'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.62, 12, 0.78, 16, 0.9],
+            'icon-allow-overlap': false,
+            'icon-padding': 2,
+            'symbol-sort-key': ['coalesce', ['get', 'priority'], 100],
+            'text-field': ['get', 'label'],
+            'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'],
+            'text-size': 11,
+            'text-offset': [0, 1.15],
+            'text-anchor': 'top',
+            'text-optional': true,
+            'text-allow-overlap': false,
+          },
+          paint: { 'text-color': '#252B2A', 'text-halo-color': '#F3F0E5', 'text-halo-width': 1.3 },
+        });
+      }
+      if (!map.getLayer('hb-cov-observation')) {
+        map.addLayer({
+          id: 'hb-cov-observation', type: 'circle', source: 'hb-cov-observations', minzoom: 11,
+          paint: { 'circle-radius': 4, 'circle-color': ['match', ['get', 'result'], 'success', '#3E6B4F', '#A33A2E'], 'circle-stroke-color': '#F3F0E5', 'circle-stroke-width': 1 },
+        });
+      }
+      if (!zoomBound) {
+        zoomBound = true;
+        map.on('zoom', () => {
+          const next = stationSignature(map.getZoom());
+          if (next !== signature) syncMap();
+        });
+      }
+      syncMap();
+    }).catch((error: unknown) => report(errorText(error)));
+  }
+
+  function stationSignature(zoom: number): string {
+    return STATION_CATEGORIES.map((item) => `${item.id}${shownAt(item.id, zoom) ? '1' : '0'}${labelAt(item.id, zoom) ? 'L' : ''}`).join('');
   }
 
   function syncMap(): void {
     const map = getMap();
     if (!map?.getSource('hb-cov-stations')) return;
-    const shown = combined().filter((station) => categoryOn(station.category) && matches(station)).map((station) => {
-      const category = STATION_CATEGORIES.find((item) => item.id === station.category);
-      return stationFeature({ ...station, glyph: category?.glyph || '•' });
+    const zoom = map.getZoom();
+    signature = stationSignature(zoom);
+    const shown = combined().flatMap((station) => {
+      if (!categoryOn(station.category) || !matches(station) || !shownAt(station.category, zoom)) return [];
+      const symbol = symbolById(station.category);
+      const feature = stationFeature(station);
+      return [{
+        ...feature,
+        properties: {
+          ...feature.properties,
+          symbol: station.category,
+          priority: symbol?.priority ?? 100,
+          label: labelAt(station.category, zoom) ? (station.name || station.callsign || '') : '',
+        },
+      }];
     });
     (map.getSource('hb-cov-stations') as GeoJSONSource).setData({ type: 'FeatureCollection', features: shown });
     const areas: Feature[] = [];
@@ -687,11 +728,7 @@ export function mountCoverage(options: {
     const map = getMap();
     if (!map) return;
     const visibility = (id: string, on: boolean) => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
-    visibility('hb-cov-cluster', view.markers);
-    visibility('hb-cov-count', view.markers);
     visibility('hb-cov-station', view.markers);
-    visibility('hb-cov-label', view.markers);
-    visibility('hb-cov-name', view.markers);
     visibility('hb-cov-estimate', view.estimated);
     visibility('hb-cov-estimate-line', view.estimated);
     visibility('hb-cov-hypothetical', view.hypothetical);
@@ -701,6 +738,7 @@ export function mountCoverage(options: {
     visibility('hb-cov-observation', view.observations);
     remember();
     refreshCounts();
+    onView?.(view);
   }
 
   function refreshCounts(): void {
@@ -778,27 +816,23 @@ export function mountCoverage(options: {
         inspector.textContent = 'Coordinates taken from the map. Save the station to keep them.';
         return true;
       }
-      const cluster = features.find((feature) => feature.layer?.id === 'hb-cov-cluster' || feature.layer?.id === 'hb-cov-count');
-      if (cluster?.geometry?.type === 'Point') {
-        const map = getMap();
-        const source = map?.getSource('hb-cov-stations') as GeoJSONSource | undefined;
-        const clusterId = Number(cluster.properties?.cluster_id);
-        const lng = cluster.geometry.coordinates[0];
-        const lat = cluster.geometry.coordinates[1];
-        if (map && source && Number.isFinite(clusterId) && lng != null && lat != null) {
-          source.getClusterExpansionZoom(clusterId, (error, zoom) => {
-            if (!error && zoom != null) map.easeTo({ center: [lng, lat], zoom });
-          });
-        }
-        return true;
-      }
-      const hit = features.find((feature) => feature.layer?.id === 'hb-cov-station' || feature.layer?.id === 'hb-cov-label' || feature.layer?.id === 'hb-cov-name');
+      const hit = features.find((feature) => feature.layer?.id === 'hb-cov-station');
       const id = hit?.properties?.id;
       if (typeof id === 'string') {
         selectStation(id);
         return true;
       }
       return false;
+    },
+    setMarkers(on: boolean) {
+      view.markers = on;
+      applyVisibility();
+    },
+    setCoverage(on: boolean) {
+      view.estimated = on;
+      view.hypothetical = on;
+      view.published = on;
+      syncMap();
     },
   };
 }
@@ -874,7 +908,7 @@ function section(title: string, open: boolean, ...nodes: HTMLElement[]): HTMLEle
   return details;
 }
 
-function check(label: string, on: boolean, change: (on: boolean) => void, color?: string): HTMLElement {
+function check(label: string, on: boolean, change: (on: boolean) => void, symbol?: string): HTMLElement {
   const row = document.createElement('label');
   row.className = 'check';
   const input = document.createElement('input');
@@ -882,11 +916,12 @@ function check(label: string, on: boolean, change: (on: boolean) => void, color?
   input.checked = on;
   input.addEventListener('change', () => change(input.checked));
   row.append(input, document.createTextNode(label));
-  if (color) {
-    const swatch = document.createElement('span');
-    swatch.className = 'dot';
-    swatch.style.background = color;
-    row.append(swatch);
+  if (symbol && symbolById(symbol)) {
+    const icon = document.createElement('img');
+    icon.className = 'symbol';
+    icon.alt = '';
+    icon.src = symbolUrl(symbol);
+    row.append(icon);
   }
   return row;
 }

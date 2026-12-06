@@ -4,6 +4,8 @@ export const STATION_CATEGORIES: Array<{ id: string; label: string; color: strin
 export const ESTIMATE_DISCLAIMER: string;
 export const HYPOTHETICAL_DISCLAIMER: string;
 export const PUBLISHED_DISCLAIMER: string;
+export const COVERAGE_UNKNOWN: string;
+export function coverageStatement(station: { radius_m?: number }): string;
 
 export function circlePolygon(longitude: number, latitude: number, radiusM: number, steps?: number): Polygon | null;
 export function featuresToCsv(collection: FeatureCollection): string;

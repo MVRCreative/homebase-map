@@ -93,10 +93,17 @@ can remain when the name collides.
 
 ## Preview
 
-The preview is a development surface, not a product. It keeps the layer toggles, adds municipal
-boundaries, township labels, the graticule, and elevation labels, and adds a mile scale bar, a
-fixed north mark, a cursor coordinate readout, and a collapsed legend. Review scales are national,
-Michigan, regional, local, street, and the Rocky Mountain front.
+The preview opens on the map. Tools sit in a floating bar: pan, waypoints, layers, grids,
+communications, saved routes, design, and export. Layer groups, the design tokens, and station
+records stay in panels that open on demand. The map keeps its center and zoom when those panels
+open. Review scales remain national, Michigan, regional, local, street, and the Rocky Mountain front.
+
+Imported facilities and stations use shape symbols and appear by zoom: weather radio from a
+statewide view, hospitals and airports as the view becomes regional, and police, fire, fuel, and
+pharmacies at local scale. Overlapping symbols yield to the higher-priority mark. Count bubbles
+are not used. A coverage circle is drawn only when the station record includes a radius. NOAA
+Weather Radio does not publish one. A cursor crosshair, when enabled, is separate from the
+coordinate grids. Waypoint distances are straight-line geodesic distances.
 
 Mapbox GL JS 3.36 loads this classic style as an import named `basemap`. Layer toggles and the
 local GeoJSON (grids and Census boundaries) are applied to that import. The root style has no

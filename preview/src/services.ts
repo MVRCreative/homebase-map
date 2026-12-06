@@ -1,9 +1,11 @@
 import type { Feature, FeatureCollection } from 'geojson';
 import type { GeoJSONFeature, GeoJSONSource, Map as MapboxMap } from 'mapbox-gl';
+import { labelAt, shownAt, symbolById, symbolUrl } from '../../cartography/symbols.mjs';
 import { SERVICE_CATEGORIES } from '../../places/services.mjs';
+import { installSymbols } from './symbols';
 
 const SOURCE = 'hb-svc';
-export const SERVICE_LAYERS = ['hb-svc-cluster', 'hb-svc-count', 'hb-svc-point', 'hb-svc-glyph', 'hb-svc-name'];
+export const SERVICE_LAYERS = ['hb-svc-symbol'];
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 interface ServiceProperties {
@@ -23,7 +25,7 @@ export function mountServices(options: {
   getMap: () => MapboxMap | undefined;
   essentialOn: () => boolean;
   report: (message: string) => void;
-}): { onStyleLoad: () => void; handleMapClick: (features: GeoJSONFeature[]) => boolean; syncBasemap: () => void } {
+}): { onStyleLoad: () => void; handleMapClick: (features: GeoJSONFeature[]) => boolean; syncBasemap: () => void; setAll: (on: boolean) => void } {
   const { root, inspector, getMap, essentialOn, report } = options;
   let features: Feature[] = [];
   let query = '';
@@ -32,11 +34,11 @@ export function mountServices(options: {
   let airportLayer = '';
   let basePoiFilter: unknown;
   let reported = false;
+  let signature = '';
+  let zoomBound = false;
+  let suspended: Record<string, boolean> | null = null;
 
   root.replaceChildren();
-  const note = document.createElement('p');
-  note.className = 'editor-note';
-  note.textContent = 'Imported places replace the matching basemap symbols while they are on, so a place is not drawn twice. Parks and trailheads stay on the basemap.';
   const search = document.createElement('input');
   search.type = 'search';
   search.placeholder = 'Search name or city';
@@ -48,19 +50,12 @@ export function mountServices(options: {
   const toggles = document.createElement('div');
   const list = document.createElement('ul');
   list.className = 'station-list';
-  root.append(note, search, toggles, list);
+  root.append(search, toggles, list);
   paintToggles();
   load().catch((error: unknown) => report(error instanceof Error ? error.message : String(error)));
 
   function paintToggles(): void {
     toggles.replaceChildren();
-    const missing = SERVICE_CATEGORIES.filter((category) => features.filter((feature) => feature.properties?.category === category.id).length === 0);
-    if (missing.length) {
-      const gap = document.createElement('p');
-      gap.className = 'editor-note';
-      gap.textContent = `${missing.map((item) => item.label).join(', ')} are not in the imported file. Their basemap symbols stay on.`;
-      toggles.append(gap);
-    }
     for (const category of SERVICE_CATEGORIES) {
       const count = features.filter((feature) => feature.properties?.category === category.id).length;
       if (!count) continue;
@@ -72,13 +67,14 @@ export function mountServices(options: {
       input.addEventListener('change', () => {
         visible[category.id] = input.checked;
         paintList();
-        syncMap();
+        syncMap(true);
         syncBasemap();
       });
-      const swatch = document.createElement('span');
-      swatch.className = 'dot';
-      swatch.style.background = category.color;
-      row.append(input, document.createTextNode(`${category.label} (${count})`), swatch);
+      const icon = document.createElement('img');
+      icon.className = 'symbol';
+      icon.alt = '';
+      icon.src = symbolUrl(category.id);
+      row.append(input, icon, document.createTextNode(`${category.label} (${count})`));
       toggles.append(row);
     }
   }
@@ -95,11 +91,12 @@ export function mountServices(options: {
 
   function paintList(): void {
     list.replaceChildren();
+    if (!query) return;
     const matches = shown();
     const item = document.createElement('li');
-    item.textContent = query ? `${matches.length} matches` : '';
-    if (query) list.append(item);
-    for (const feature of matches.slice(0, 12)) {
+    item.textContent = `${matches.length} matches`;
+    list.append(item);
+    for (const feature of matches.slice(0, 8)) {
       const properties = feature.properties as ServiceProperties;
       const row = document.createElement('li');
       const button = document.createElement('button');
@@ -149,34 +146,90 @@ export function mountServices(options: {
     syncBasemap();
   }
 
-  function syncMap(): void {
+  function featureSignature(zoom: number): string {
+    return SERVICE_CATEGORIES.map((item) => `${item.id}${shownAt(item.id, zoom) ? '1' : '0'}${labelAt(item.id, zoom) ? 'L' : ''}`).join('');
+  }
+
+  function syncMap(force = true): void {
     const map = getMap();
     const source = map?.getSource(SOURCE) as GeoJSONSource | undefined;
-    if (!source) return;
-    const data = shown().map((feature) => {
-      const category = SERVICE_CATEGORIES.find((item) => item.id === feature.properties?.category);
-      return { ...feature, properties: { ...feature.properties, glyph: category?.glyph || '•' } };
+    if (!map || !source) return;
+    const zoom = map.getZoom();
+    const next = featureSignature(zoom);
+    if (!force && next === signature) return;
+    signature = next;
+    const data = features.flatMap((feature) => {
+      const id = String(feature.properties?.category || '');
+      const symbol = symbolById(id);
+      if (!symbol || visible[id] === false || !shownAt(id, zoom)) return [];
+      return [{
+        ...feature,
+        properties: {
+          ...feature.properties,
+          symbol: id,
+          priority: symbol.priority,
+          label: labelAt(id, zoom) ? String(feature.properties?.name || '') : '',
+        },
+      }];
     });
     source.setData({ type: 'FeatureCollection', features: data });
+  }
+
+  function setAll(on: boolean): void {
+    if (!on) {
+      if (!suspended) suspended = { ...visible };
+      for (const key of Object.keys(visible)) visible[key] = false;
+    } else if (suspended) {
+      Object.assign(visible, suspended);
+      suspended = null;
+    } else {
+      for (const key of Object.keys(visible)) visible[key] = true;
+    }
+    paintToggles();
+    paintList();
+    syncMap(true);
+    syncBasemap();
   }
 
   function onStyleLoad(): void {
     const map = getMap();
     if (!map) return;
     rememberBasemap(map);
-    if (!map.getSource(SOURCE)) {
-      map.addSource(SOURCE, { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 48, clusterMaxZoom: 8 });
-    }
-    const color = ['match', ['get', 'category'], ...SERVICE_CATEGORIES.flatMap((item) => [item.id, item.color]), '#626860'] as unknown as string;
-    if (!map.getLayer('hb-svc-cluster')) {
-      map.addLayer({ id: 'hb-svc-cluster', type: 'circle', source: SOURCE, filter: ['has', 'point_count'], paint: { 'circle-color': '#626860', 'circle-radius': ['step', ['get', 'point_count'], 12, 20, 16, 80, 20], 'circle-opacity': 0.85 } });
-      map.addLayer({ id: 'hb-svc-count', type: 'symbol', source: SOURCE, filter: ['has', 'point_count'], layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 11, 'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'] }, paint: { 'text-color': '#F3F0E5' } });
-      map.addLayer({ id: 'hb-svc-point', type: 'circle', source: SOURCE, filter: ['!', ['has', 'point_count']], paint: { 'circle-radius': 6, 'circle-color': color, 'circle-stroke-color': '#F3F0E5', 'circle-stroke-width': 1.4 } });
-      map.addLayer({ id: 'hb-svc-glyph', type: 'symbol', source: SOURCE, filter: ['!', ['has', 'point_count']], layout: { 'text-field': ['get', 'glyph'], 'text-size': 10, 'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'] }, paint: { 'text-color': '#F3F0E5' } });
-      map.addLayer({ id: 'hb-svc-name', type: 'symbol', source: SOURCE, filter: ['!', ['has', 'point_count']], minzoom: 13, layout: { 'text-field': ['coalesce', ['get', 'name'], ['get', 'category']], 'text-size': 11, 'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'], 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true }, paint: { 'text-color': '#252B2A', 'text-halo-color': '#F3F0E5', 'text-halo-width': 1.2 } });
-    }
-    syncMap();
-    syncBasemap();
+    void installSymbols(map).then(() => {
+      if (!map.getSource(SOURCE)) map.addSource(SOURCE, { type: 'geojson', data: EMPTY });
+      if (!map.getLayer('hb-svc-symbol')) {
+        map.addLayer({
+          id: 'hb-svc-symbol',
+          type: 'symbol',
+          source: SOURCE,
+          minzoom: 8,
+          layout: {
+            'icon-image': ['get', 'symbol'],
+            'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.62, 13, 0.78, 16, 0.9],
+            'icon-allow-overlap': false,
+            'icon-padding': 2,
+            'symbol-sort-key': ['coalesce', ['get', 'priority'], 100],
+            'text-field': ['get', 'label'],
+            'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'],
+            'text-size': 11,
+            'text-offset': [0, 1.15],
+            'text-anchor': 'top',
+            'text-optional': true,
+            'text-allow-overlap': false,
+          },
+          paint: { 'text-color': '#252B2A', 'text-halo-color': '#F3F0E5', 'text-halo-width': 1.3 },
+        });
+      }
+      if (!zoomBound) {
+        zoomBound = true;
+        map.on('zoom', () => {
+          const next = featureSignature(map.getZoom());
+          if (next !== signature) syncMap(false);
+        });
+      }
+      syncMap(true);
+      syncBasemap();
+    }).catch((error: unknown) => report(error instanceof Error ? error.message : String(error)));
   }
 
   function rememberBasemap(map: MapboxMap): void {
@@ -211,28 +264,13 @@ export function mountServices(options: {
   }
 
   function handleMapClick(clicked: GeoJSONFeature[]): boolean {
-    const cluster = clicked.find((feature) => feature.layer?.id === 'hb-svc-cluster' || feature.layer?.id === 'hb-svc-count');
-    if (cluster && cluster.geometry?.type === 'Point') {
-      const map = getMap();
-      const source = map?.getSource(SOURCE) as GeoJSONSource | undefined;
-      const clusterId = Number(cluster.properties?.cluster_id);
-      if (map && source && Number.isFinite(clusterId)) {
-        const lng = cluster.geometry.coordinates[0];
-        const lat = cluster.geometry.coordinates[1];
-        if (lng == null || lat == null) return true;
-        source.getClusterExpansionZoom(clusterId, (error, zoom) => {
-          if (!error && zoom != null) map.easeTo({ center: [lng, lat], zoom });
-        });
-      }
-      return true;
-    }
-    const hit = clicked.find((feature) => feature.layer?.id === 'hb-svc-point' || feature.layer?.id === 'hb-svc-glyph');
+    const hit = clicked.find((feature) => feature.layer?.id === 'hb-svc-symbol');
     if (!hit?.properties) return false;
     paintInspector(hit.properties as ServiceProperties);
     return true;
   }
 
-  return { onStyleLoad, handleMapClick, syncBasemap };
+  return { onStyleLoad, handleMapClick, syncBasemap, setAll };
 }
 
 function serviceLabel(id: string | undefined): string {

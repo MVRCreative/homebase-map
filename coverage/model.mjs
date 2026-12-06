@@ -18,6 +18,13 @@ const VISIBILITY = new Set(['private', 'shared', 'public']);
 export const ESTIMATE_DISCLAIMER = 'Estimated radius. Not verified radio reception.';
 export const HYPOTHETICAL_DISCLAIMER = 'Hypothetical planning radius. Not published coverage and not verified reception.';
 export const PUBLISHED_DISCLAIMER = 'Operator-published coverage. Homebase did not calculate this area.';
+export const COVERAGE_UNKNOWN = 'Coverage was not published with this record.';
+
+export function coverageStatement(station) {
+  const radius = Number(station?.radius_m);
+  if (Number.isFinite(radius) && radius > 0) return ESTIMATE_DISCLAIMER;
+  return COVERAGE_UNKNOWN;
+}
 
 const OPTIONAL_STRINGS = [
   'name', 'service', 'callsign', 'channel', 'tone', 'mode', 'access',

@@ -16,7 +16,7 @@
     "push": "npm run check && node scripts/push.mjs",
     "dev": "vite --config preview/vite.config.ts",
     "typecheck": "tsc -p preview/tsconfig.json --noEmit",
-    "test:preview": "node --test scripts/preview.test.mjs scripts/grid/accuracy.test.mjs scripts/design.test.mjs scripts/coverage.test.mjs scripts/data.test.mjs"
+    "test:preview": "node --test scripts/preview.test.mjs scripts/grid/accuracy.test.mjs scripts/design.test.mjs scripts/coverage.test.mjs scripts/data.test.mjs scripts/cartography.test.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {
