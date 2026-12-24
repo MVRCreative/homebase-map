@@ -5,6 +5,7 @@ import path from 'node:path';
 import { applyHomebase } from '../design/homebase.mjs';
 import { validateStation, validateObservation, stationFeature, observationFeature } from '../coverage/model.mjs';
 import { validateWaypoint, waypointFeature } from '../places/waypoints.mjs';
+import { objectiveFeature, recordsFromBody, validateObjective } from '../places/objectives.mjs';
 import { alertCollection, isStale, selectAlerts } from '../advisories/nws.mjs';
 import { loadEnv } from './lib/mapbox.mjs';
 import { localizeStyle, repoRoot } from './preview.mjs';
@@ -16,6 +17,7 @@ const PRESET_DIR = fromRoot('design/presets');
 const PRIVATE_STATIONS = fromRoot('data/private/stations.geojson');
 const PRIVATE_OBSERVATIONS = fromRoot('data/private/observations.geojson');
 const PRIVATE_WAYPOINTS = fromRoot('data/private/waypoints.geojson');
+const OPENOPS_OBJECTIVES = fromRoot('data/openops/objectives.geojson');
 const REGISTRY_FILE = fromRoot('data/registry.json');
 const PUBLIC_SERVICES = fromRoot('data/public/services-mi.geojson');
 const PUBLIC_STATIONS = fromRoot('data/public/noaa-nwr-mi.geojson');
@@ -82,7 +84,16 @@ function collectionFromBody(body, validate, toFeature) {
   return { errors, collection: { type: 'FeatureCollection', features } };
 }
 
-export function handleLocalApi(method, pathname, body) {
+export function isLoopbackAddress(address) {
+  const value = String(address || '');
+  return value === '127.0.0.1' || value === '::1' || value === '::ffff:127.0.0.1';
+}
+
+export function handleLocalApi(method, pathname, body, context = {}) {
+  const write = method !== 'GET' && method !== 'HEAD';
+  if (write && context.remoteAddress && !isLoopbackAddress(context.remoteAddress)) {
+    return { status: 403, body: { error: 'Writes are allowed only from this computer.' } };
+  }
   ensureBaseline();
   if (pathname === '/api/design/tokens' && method === 'GET') {
     return { status: 200, body: { tokens: readJson(TOKEN_FILE), baseline: readJson(BASELINE_FILE) } };
@@ -151,6 +162,22 @@ export function handleLocalApi(method, pathname, body) {
     const waypoints = collectionFromBody(body?.waypoints, validateWaypoint, waypointFeature);
     if (waypoints.errors.length) return { status: 400, body: { error: waypoints.errors[0], errors: waypoints.errors } };
     writeJson(PRIVATE_WAYPOINTS, waypoints.collection);
+    return { status: 200, body: { ok: true } };
+  }
+  if (pathname === '/api/objectives' && method === 'GET') {
+    return { status: 200, body: { objectives: readCollection(OPENOPS_OBJECTIVES) } };
+  }
+  if (pathname === '/api/objectives' && method === 'PUT') {
+    const records = recordsFromBody(body);
+    const features = [];
+    const errors = [];
+    records.forEach((record, index) => {
+      const result = validateObjective(record);
+      if (!result.ok) errors.push(`Record ${index + 1}: ${result.errors[0]}`);
+      else features.push(objectiveFeature(result.objective));
+    });
+    if (errors.length) return { status: 400, body: { error: errors[0], errors } };
+    writeJson(OPENOPS_OBJECTIVES, { type: 'FeatureCollection', features });
     return { status: 200, body: { ok: true } };
   }
   return null;

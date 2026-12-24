@@ -73,6 +73,22 @@ export function homebasePreview() {
           res.writeHead(500, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) });
           res.end(payload);
         };
+        if (url.pathname === '/openops-ca.pem') {
+          const cert = path.join(repoRoot, '.certs/ca.pem');
+          if (!fs.existsSync(cert)) {
+            res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end('The local OpenOps certificate is not ready. Run npm run phone.');
+            return;
+          }
+          const payload = fs.readFileSync(cert);
+          res.writeHead(200, {
+            'Content-Type': 'application/x-pem-file',
+            'Content-Disposition': 'attachment; filename="openops-ca.pem"',
+            'Content-Length': payload.length,
+          });
+          res.end(payload);
+          return;
+        }
         if (url.pathname.startsWith('/api/')) {
           const chunks = [];
           let size = 0;
@@ -91,10 +107,19 @@ export function homebasePreview() {
               const raw = Buffer.concat(chunks).toString('utf8');
               const body = raw ? JSON.parse(raw) : {};
               if (url.pathname === '/api/advisories') {
+                if (req.method === 'POST') {
+                  const address = req.socket.remoteAddress || '';
+                  if (address !== '127.0.0.1' && address !== '::1' && address !== '::ffff:127.0.0.1') {
+                    finish({ status: 403, body: { error: 'Writes are allowed only from this computer.' } });
+                    return;
+                  }
+                }
                 finish(await handleAdvisories(req.method === 'POST'));
                 return;
               }
-              const result = handleLocalApi(req.method || 'GET', url.pathname, body);
+              const result = handleLocalApi(req.method || 'GET', url.pathname, body, {
+                remoteAddress: req.socket.remoteAddress,
+              });
               if (!result) {
                 res.writeHead(404, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: 'Unknown local API route.' }));

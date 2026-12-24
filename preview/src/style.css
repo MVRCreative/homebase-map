@@ -63,7 +63,7 @@ body.reticle-cursor .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-ca
 body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive,
 body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-canvas { cursor: none; }
 
-#north, #legend, #status, #errors, #inspector, #panel, #toolbar {
+#north, #legend, #status, #errors, #inspector, #panel, #toolbar, #mission {
   position: absolute;
   z-index: 3;
   background: var(--paper);
@@ -84,7 +84,7 @@ body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-canv
 }
 #legend {
   right: 8px;
-  bottom: 28px;
+  bottom: 86px;
   width: 210px;
   padding: 4px 8px 6px;
 }
@@ -113,7 +113,7 @@ body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-canv
 .symbol { width: 16px; height: 16px; flex: none; }
 #status {
   left: 8px;
-  bottom: 36px;
+  bottom: 64px;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -164,7 +164,7 @@ body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-canv
 .group-body { display: grid; gap: 4px; padding: 0 0 8px 22px; }
 .check { display: flex; align-items: center; gap: 8px; }
 .views { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.views button, #export-menu button, .row-actions button, #waypoints button, #coverage button, .editor-actions button {
+.views button, #export-menu button, .row-actions button, #waypoints button, #objectives button, #coverage button, .editor-actions button, #mission button {
   background: transparent;
   border: 1px solid var(--line);
   padding: 4px 8px;
@@ -175,7 +175,7 @@ body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-canv
 }
 #toolbar {
   left: 50%;
-  bottom: 14px;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   display: flex;
   gap: 2px;
@@ -212,7 +212,7 @@ body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-canv
 .route-head input[type="text"], .route-point input[type="text"] { flex: 1; min-width: 0; border: 1px solid var(--line); background: white; padding: 4px 6px; }
 .coords { margin: 2px 0 4px 22px; }
 .coords label { display: grid; gap: 2px; font-size: 11px; color: var(--muted); }
-.coords input, .stack input, .stack select, .field input, .field select, #services input, #coverage input, #editor input, #editor select {
+.coords input, .stack input, .stack select, .field input, .field select, #services input, #coverage input, #objectives input, #objectives select, #editor input, #editor select {
   width: 100%;
   border: 1px solid var(--line);
   background: white;
@@ -230,12 +230,58 @@ body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-canv
 .mapboxgl-ctrl-attrib, .mapboxgl-ctrl-scale { font: 11px/1.3 "Avenir Next", "Segoe UI", sans-serif !important; }
 .mapboxgl-ctrl-bottom-left { margin: 0 0 6px 6px; }
 
+#mission {
+  left: 8px;
+  right: 8px;
+  bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+  max-width: 360px;
+  padding: 8px 10px;
+}
+#mission[hidden] { display: none; }
+.mission-title { margin: 0 0 2px; font-weight: 650; }
+#mission-state, #mission-timer { margin: 0; font-variant-numeric: tabular-nums; }
+#mission-timer { font-size: 20px; letter-spacing: 0.04em; }
+
 @media print {
-  #toolbar, #panel, #status, #legend, #north, #inspector, #errors, #reticle, .mapboxgl-ctrl-top-left { display: none !important; }
+  #toolbar, #panel, #status, #legend, #north, #inspector, #errors, #reticle, #mission, .mapboxgl-ctrl-top-left { display: none !important; }
 }
 
 @media (max-width: 720px) {
-  #toolbar { bottom: 8px; }
+  #toolbar {
+    left: 8px;
+    right: 8px;
+    transform: none;
+    justify-content: space-between;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
   #legend { display: none; }
-  #status { max-width: calc(100% - 16px); }
+  #status {
+    left: 8px;
+    right: 8px;
+    max-width: none;
+    overflow-x: auto;
+    bottom: calc(62px + env(safe-area-inset-bottom, 0px));
+  }
+  #mission {
+    left: 8px;
+    right: 8px;
+    max-width: none;
+    bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+  }
+  #errors {
+    top: 56px;
+    left: 8px;
+    right: 8px;
+    transform: none;
+    max-width: none;
+  }
+  #inspector {
+    top: 100px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: 28vh;
+  }
+  #panel { max-height: calc(100% - 168px); }
+  .mapboxgl-ctrl-scale { display: none; }
 }

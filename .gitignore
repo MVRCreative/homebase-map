@@ -29,6 +29,8 @@ data/raw/
 # belong to the app's device or server storage, not this repository.
 data/private/
 data/user/
+data/openops/
+.certs/
 **/*household*
 **/*rendezvous*
 **/*waypoints*.geojson

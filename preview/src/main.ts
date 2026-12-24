@@ -13,6 +13,7 @@ import { mountEditor } from './editor';
 import { SERVICE_LAYERS, mountServices } from './services';
 import { mountSources } from './sources';
 import { WAYPOINT_LAYERS, mountWaypoints } from './waypoints';
+import { OBJECTIVE_LAYERS, mountObjectives } from './objectives';
 
 interface SchemaOption { default?: boolean | number | string }
 interface PreviewSource { id: string; kind: string; layer: string }
@@ -26,6 +27,7 @@ interface PreviewStatus {
 }
 
 const PREF_KEY = 'homebase.layers.v1';
+const ADMIN = new URLSearchParams(window.location.search).get('admin') === '1';
 const STYLE_IMPORT = 'basemap';
 const VIEWS: Array<{ id: string; label: string; center?: [number, number]; zoom?: number }> = [
   { id: 'national', label: 'National', center: [-98.35, 39.5], zoom: 4.2 },
@@ -121,6 +123,14 @@ mountEditor({
   report,
 });
 waypoints.setVisible(routesOn);
+const objectives = mountObjectives({
+  root: requireEl('#objectives'),
+  inspector: requireEl('#inspector'),
+  hud: requireEl('#mission'),
+  getMap: () => map,
+  report,
+  admin: ADMIN,
+});
 
 function requireEl<T extends Element>(selector: string): T {
   const el = document.querySelector<T>(selector);
@@ -358,9 +368,9 @@ function openPanel(name: string, group?: string): void {
   }
   panel = name;
   panelEl.hidden = false;
-  const titles: Record<string, string> = { layers: 'Layers', comms: 'Communications', waypoints: 'Waypoints', design: 'Design' };
+  const titles: Record<string, string> = { layers: 'Layers', comms: 'Communications', waypoints: 'Waypoints', objectives: 'Objectives', design: 'Design' };
   requireEl('#panel-title').textContent = titles[name] || 'Map';
-  for (const id of ['layers', 'comms', 'waypoints', 'design']) {
+  for (const id of ['layers', 'comms', 'waypoints', 'objectives', 'design']) {
     const section = document.getElementById(`panel-${id}`);
     if (section) section.hidden = id !== name;
   }
@@ -484,6 +494,7 @@ function showStyle(style: StyleSpecification): void {
     services.onStyleLoad();
     waypoints.onStyleLoad();
     advisories.onStyleLoad();
+    objectives.onStyleLoad();
   });
 }
 
@@ -499,7 +510,7 @@ function exportImage(): void {
   exportMenu.hidden = true;
   const link = document.createElement('a');
   link.href = map.getCanvas().toDataURL('image/png');
-  link.download = 'homebase-map.png';
+  link.download = 'openops-map.png';
   link.click();
 }
 
@@ -562,6 +573,7 @@ async function boot(): Promise<void> {
     services.onStyleLoad();
     waypoints.onStyleLoad();
     advisories.onStyleLoad();
+    objectives.onStyleLoad();
     paintReadout();
   });
   map.on('mousemove', (event) => movePointer(event.point.x, event.point.y, event.lngLat.lng, event.lngLat.lat));
@@ -573,8 +585,9 @@ async function boot(): Promise<void> {
   map.on('move', paintReadout);
   map.on('moveend', scheduleRefresh);
   map.on('click', (event) => {
-    const present = [...COVERAGE_LAYERS, ...SERVICE_LAYERS, ...WAYPOINT_LAYERS, ...ADVISORY_LAYERS].filter((id) => map?.getLayer(id));
+    const present = [...OBJECTIVE_LAYERS, ...COVERAGE_LAYERS, ...SERVICE_LAYERS, ...WAYPOINT_LAYERS, ...ADVISORY_LAYERS].filter((id) => map?.getLayer(id));
     const features = present.length ? map?.queryRenderedFeatures(event.point, { layers: present }) ?? [] : [];
+    if (objectives.handleMapClick(event.lngLat.lng, event.lngLat.lat, features)) return;
     if (waypoints.handleMapClick(event.lngLat.lng, event.lngLat.lat, features)) return;
     if (coverage.handleMapClick(event.lngLat.lng, event.lngLat.lat, features)) return;
     if (services.handleMapClick(features)) return;
