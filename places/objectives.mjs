@@ -1,14 +1,18 @@
 // OpenOps objective records. Capture is the only mission type in Phase 0.
+// duration_s is the capture hold time. time_limit_s is the overall mission deadline.
 
 export const OBJECTIVE_TYPES = [{ id: 'capture', label: 'Capture' }];
 export const DEFAULT_TYPE = 'capture';
 export const DEFAULT_RADIUS_M = 40;
-export const DEFAULT_DURATION_S = 300;
+export const DEFAULT_DURATION_S = 45;
+export const DEFAULT_TIME_LIMIT_S = 3600;
 export const DEFAULT_REWARD_XP = 100;
 export const MIN_RADIUS_M = 10;
 export const MAX_RADIUS_M = 5000;
 export const MIN_DURATION_S = 15;
 export const MAX_DURATION_S = 7200;
+export const MIN_TIME_LIMIT_S = 300;
+export const MAX_TIME_LIMIT_S = 86400;
 
 const TYPES = new Set(OBJECTIVE_TYPES.map((item) => item.id));
 
@@ -41,7 +45,11 @@ export function validateObjective(input) {
   }
   const duration_s = finite(input?.duration_s) ?? DEFAULT_DURATION_S;
   if (duration_s < MIN_DURATION_S || duration_s > MAX_DURATION_S) {
-    errors.push(`Duration must be between ${MIN_DURATION_S} and ${MAX_DURATION_S} seconds.`);
+    errors.push(`Capture duration must be between ${MIN_DURATION_S} and ${MAX_DURATION_S} seconds.`);
+  }
+  const time_limit_s = finite(input?.time_limit_s) ?? DEFAULT_TIME_LIMIT_S;
+  if (time_limit_s < MIN_TIME_LIMIT_S || time_limit_s > MAX_TIME_LIMIT_S) {
+    errors.push(`Mission time limit must be between ${MIN_TIME_LIMIT_S} and ${MAX_TIME_LIMIT_S} seconds.`);
   }
   const reward_xp = finite(input?.reward_xp) ?? DEFAULT_REWARD_XP;
   if (reward_xp < 0 || reward_xp > 100000) errors.push('XP reward must be between 0 and 100000.');
@@ -57,6 +65,7 @@ export function validateObjective(input) {
       longitude,
       radius_m,
       duration_s,
+      time_limit_s,
       reward_xp,
     },
   };

@@ -28,6 +28,9 @@
   </details>
   <aside id="inspector" hidden></aside>
   <aside id="mission" hidden aria-live="polite"></aside>
+  <p id="mission-banner" hidden role="status" aria-live="assertive"></p>
+  <div id="mission-confirm" hidden></div>
+  <div id="mission-outcome" hidden></div>
   <div id="status">
     <p id="readout">—</p>
     <label>
@@ -152,6 +155,9 @@
     <div id="panel-objectives" hidden>
       <div id="objectives"></div>
     </div>
+    <div id="panel-history" hidden>
+      <div id="history"></div>
+    </div>
     <div id="panel-design" hidden>
       <div class="editor-actions" id="editor-actions"></div>
       <p id="editor-status" class="quiet"></p>
@@ -167,6 +173,9 @@
     </button>
     <button type="button" data-panel="objectives" aria-expanded="false" title="Objectives" aria-label="Objectives">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.2"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>
+    </button>
+    <button type="button" data-panel="history" aria-expanded="false" title="Operations history" aria-label="Operations history">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h10v14H7Z"/><path d="M9 9h6M9 12h6M9 15h4"/></svg>
     </button>
     <button type="button" data-panel="layers" aria-expanded="false" title="Layers" aria-label="Layers">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 20 8.2 12 12.4 4 8.2Z"/><path d="M4 12 12 16.2 20 12"/><path d="M4 15.6 12 19.8 20 15.6"/></svg>

@@ -127,9 +127,18 @@ const objectives = mountObjectives({
   root: requireEl('#objectives'),
   inspector: requireEl('#inspector'),
   hud: requireEl('#mission'),
+  banner: requireEl('#mission-banner'),
+  confirm: requireEl('#mission-confirm'),
+  outcome: requireEl('#mission-outcome'),
+  history: requireEl('#history'),
   getMap: () => map,
   report,
   admin: ADMIN,
+  onLiveChange: (live) => {
+    document.body.classList.toggle('mission-active', live);
+    map?.resize();
+  },
+  onInspect: () => closePanel(),
 });
 
 function requireEl<T extends Element>(selector: string): T {
@@ -368,9 +377,10 @@ function openPanel(name: string, group?: string): void {
   }
   panel = name;
   panelEl.hidden = false;
-  const titles: Record<string, string> = { layers: 'Layers', comms: 'Communications', waypoints: 'Waypoints', objectives: 'Objectives', design: 'Design' };
+  const titles: Record<string, string> = { layers: 'Layers', comms: 'Communications', waypoints: 'Waypoints', objectives: 'Objectives', history: 'Operations history', design: 'Design' };
   requireEl('#panel-title').textContent = titles[name] || 'Map';
-  for (const id of ['layers', 'comms', 'waypoints', 'objectives', 'design']) {
+  if (name === 'history') objectives.refreshHistory();
+  for (const id of ['layers', 'comms', 'waypoints', 'objectives', 'history', 'design']) {
     const section = document.getElementById(`panel-${id}`);
     if (section) section.hidden = id !== name;
   }

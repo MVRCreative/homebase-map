@@ -11,7 +11,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 details:not([open]) > :not(summary) { display: none !important; }
-html, body { height: 100%; margin: 0; }
+html, body { height: 100%; height: 100dvh; margin: 0; }
 body {
   background: var(--land);
   color: var(--text);
@@ -63,15 +63,15 @@ body.reticle-cursor .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-ca
 body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive,
 body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-canvas { cursor: none; }
 
-#north, #legend, #status, #errors, #inspector, #panel, #toolbar, #mission {
+#north, #legend, #status, #errors, #inspector, #panel, #toolbar, #mission, #mission-banner, #mission-confirm, #mission-outcome {
   position: absolute;
   z-index: 3;
   background: var(--paper);
   border: 1px solid var(--line);
 }
-#north {
-  top: 8px;
-  right: 8px;
+  #north {
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    right: calc(8px + env(safe-area-inset-right, 0px));
   width: 32px;
   height: 40px;
   display: flex;
@@ -143,6 +143,7 @@ body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-canv
   max-height: 42vh;
   overflow: auto;
   padding: 8px 10px;
+  z-index: 4;
 }
 #inspector p { margin: 0 0 4px; }
 #inspector[hidden] { display: none; }
@@ -164,7 +165,7 @@ body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-canv
 .group-body { display: grid; gap: 4px; padding: 0 0 8px 22px; }
 .check { display: flex; align-items: center; gap: 8px; }
 .views { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.views button, #export-menu button, .row-actions button, #waypoints button, #objectives button, #coverage button, .editor-actions button, #mission button {
+.views button, #export-menu button, .row-actions button, #waypoints button, #objectives button, #coverage button, .editor-actions button, #mission button, #mission-confirm button, #mission-outcome button, #history button {
   background: transparent;
   border: 1px solid var(--line);
   padding: 4px 8px;
@@ -231,19 +232,128 @@ body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-canv
 .mapboxgl-ctrl-bottom-left { margin: 0 0 6px 6px; }
 
 #mission {
+  top: calc(8px + env(safe-area-inset-top, 0px));
   left: 8px;
-  right: 8px;
-  bottom: calc(108px + env(safe-area-inset-bottom, 0px));
-  max-width: 360px;
+  right: 56px;
+  max-width: 420px;
   padding: 8px 10px;
 }
 #mission[hidden] { display: none; }
-.mission-title { margin: 0 0 2px; font-weight: 650; }
-#mission-state, #mission-timer { margin: 0; font-variant-numeric: tabular-nums; }
+#mission[data-proximity="distant"] { border-color: var(--emergency); }
+#mission[data-proximity="approaching"] { border-color: #C08A2E; }
+#mission[data-proximity="inside"] { border-color: #3F6B4A; }
+.hud-head { display: grid; gap: 2px; }
+.hud-kicker {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.mission-title { margin: 0; font-weight: 650; }
+.hud-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.hud-metric p { margin: 0; }
+#mission-state, #mission-timer, #mission-distance { font-variant-numeric: tabular-nums; }
 #mission-timer { font-size: 20px; letter-spacing: 0.04em; }
+#mission-distance { font-size: 16px; }
+.capture-meter { margin-top: 8px; }
+.capture-track, .level-track {
+  height: 6px;
+  background: #DDD9D0;
+  border: 1px solid var(--line);
+}
+.capture-track span, .level-track span {
+  display: block;
+  height: 100%;
+  background: #3F6B4A;
+}
+#mission-banner {
+  top: calc(118px + env(safe-area-inset-top, 0px));
+  left: 8px;
+  right: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  max-width: 420px;
+  letter-spacing: 0.04em;
+}
+#mission-banner[data-tone="alert"] { border-color: var(--emergency); color: var(--emergency); }
+#mission-confirm, #mission-outcome {
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  background: rgba(37, 43, 42, 0.72);
+  border: 0;
+}
+#mission-confirm[hidden], #mission-outcome[hidden] { display: none; }
+.confirm-card, .outcome-panel {
+  width: min(420px, 100%);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 20px 16px 16px;
+  position: relative;
+  overflow: hidden;
+}
+.overlay-kicker {
+  margin: 0 0 8px;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+.outcome-name { margin: 0 0 8px; font-size: 22px; font-weight: 650; }
+.secured { margin: 0 0 8px; letter-spacing: 0.08em; text-transform: uppercase; color: #3F6B4A; }
+.xp-earned { margin: 0 0 12px; font-size: 28px; font-variant-numeric: tabular-nums; }
+.outcome-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px; }
+.outcome-stats dt { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.outcome-stats dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; font-weight: 650; }
+.continue { width: 100%; margin-top: 12px; padding: 10px 8px; }
+.danger { border-color: var(--emergency); color: var(--emergency); }
+.objective-rings { position: absolute; inset: 18px auto auto 50%; width: 120px; height: 120px; margin-left: -60px; pointer-events: none; }
+.objective-rings span {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(63, 107, 74, 0.45);
+  border-radius: 50%;
+  animation: ring-expand 1.8s ease-out infinite;
+}
+.objective-rings span:nth-child(2) { animation-delay: 0.4s; }
+.objective-rings span:nth-child(3) { animation-delay: 0.8s; }
+.scan-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(37, 43, 42, 0.28);
+  animation: scan 2.4s linear infinite;
+}
+.history-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.history-list { list-style: none; margin: 0; padding: 0; }
+.history-row { border-top: 1px solid var(--line); padding: 8px 0; }
+.history-row[data-outcome="complete"] .mission-title { color: #3F6B4A; }
+.history-row[data-outcome="failed"] .mission-title, .history-row[data-outcome="aborted"] .mission-title { color: var(--emergency); }
+.route.secured .text-button { color: #3F6B4A; }
+body.mission-active #legend,
+body.mission-active #status { display: none; }
+body.mission-active #inspector { top: calc(132px + env(safe-area-inset-top, 0px)); }
+body.mission-active #errors { top: calc(168px + env(safe-area-inset-top, 0px)); }
+
+@keyframes ring-expand {
+  from { transform: scale(0.35); opacity: 0.8; }
+  to { transform: scale(1.15); opacity: 0; }
+}
+@keyframes scan {
+  from { top: 0; }
+  to { top: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .objective-rings span, .scan-line { animation: none; }
+}
 
 @media print {
-  #toolbar, #panel, #status, #legend, #north, #inspector, #errors, #reticle, #mission, .mapboxgl-ctrl-top-left { display: none !important; }
+  #toolbar, #panel, #status, #legend, #north, #inspector, #errors, #reticle, #mission, #mission-banner, #mission-confirm, #mission-outcome, .mapboxgl-ctrl-top-left { display: none !important; }
 }
 
 @media (max-width: 720px) {
@@ -266,8 +376,11 @@ body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-canv
     left: 8px;
     right: 8px;
     max-width: none;
-    bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+    top: calc(8px + env(safe-area-inset-top, 0px));
   }
+  #mission-banner { top: calc(168px + env(safe-area-inset-top, 0px)); }
+  body.mission-active #inspector { top: calc(176px + env(safe-area-inset-top, 0px)); }
+  body.mission-active #errors { top: calc(214px + env(safe-area-inset-top, 0px)); }
   #errors {
     top: 56px;
     left: 8px;
