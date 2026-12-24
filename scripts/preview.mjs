@@ -42,9 +42,9 @@ export function acceptPublicToken(value) {
 
 function credentials() {
   const env = readDotEnv();
-  const secret = env.MAPBOX_SECRET_TOKEN || '';
+  const secret = process.env.MAPBOX_SECRET_TOKEN || env.MAPBOX_SECRET_TOKEN || '';
   return {
-    publicToken: acceptPublicToken(env.MAPBOX_PUBLIC_TOKEN),
+    publicToken: acceptPublicToken(process.env.MAPBOX_PUBLIC_TOKEN || env.MAPBOX_PUBLIC_TOKEN),
     secretReady: secret.startsWith('sk.') && !secret.includes('your-secret-token'),
   };
 }

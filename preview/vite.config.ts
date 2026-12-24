@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { homebasePreview } from '../scripts/preview-vite.mjs';
@@ -17,6 +18,10 @@ export default defineConfig({
   root: previewRoot,
   envDir: previewRoot,
   plugins: [homebasePreview()],
+  build: {
+    outDir: path.resolve(previewRoot, '../dist'),
+    emptyOutDir: true,
+  },
   server: {
     host: phone ? true : '127.0.0.1',
     port: 4173,

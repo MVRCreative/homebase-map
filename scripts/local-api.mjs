@@ -42,7 +42,12 @@ export function tokenShapeError(tokens) {
   return '';
 }
 
+function hostedRuntime(context = {}) {
+  return Boolean(context.hosted || process.env.VERCEL);
+}
+
 function ensureBaseline() {
+  if (process.env.VERCEL) return;
   if (!fs.existsSync(BASELINE_FILE) && fs.existsSync(TOKEN_FILE)) {
     fs.mkdirSync(path.dirname(BASELINE_FILE), { recursive: true });
     fs.copyFileSync(TOKEN_FILE, BASELINE_FILE);
@@ -91,8 +96,21 @@ export function isLoopbackAddress(address) {
 
 export function handleLocalApi(method, pathname, body, context = {}) {
   const write = method !== 'GET' && method !== 'HEAD';
+  const hosted = hostedRuntime(context);
+  if (write && hosted) {
+    return { status: 403, body: { error: 'Writes are not available on the public host.' } };
+  }
   if (write && context.remoteAddress && !isLoopbackAddress(context.remoteAddress)) {
     return { status: 403, body: { error: 'Writes are allowed only from this computer.' } };
+  }
+  if (hosted && (pathname.startsWith('/api/coverage/') || pathname.startsWith('/api/waypoints'))) {
+    if (pathname === '/api/coverage/stations' && method === 'GET') {
+      return { status: 200, body: { stations: { type: 'FeatureCollection', features: [] }, observations: { type: 'FeatureCollection', features: [] } } };
+    }
+    if (pathname === '/api/waypoints' && method === 'GET') {
+      return { status: 200, body: { waypoints: { type: 'FeatureCollection', features: [] } } };
+    }
+    return { status: 403, body: { error: 'Private Homebase records stay off the public host.' } };
   }
   ensureBaseline();
   if (pathname === '/api/design/tokens' && method === 'GET') {
@@ -200,7 +218,7 @@ export async function handleAdvisories(force) {
       stale: false,
       unavailable: false,
     };
-    writeJson(ALERT_CACHE, body);
+    try { writeJson(ALERT_CACHE, body); } catch { /* Hosted runtimes may not keep a local cache. */ }
     return { status: 200, body };
   } catch (error) {
     if (cached) {

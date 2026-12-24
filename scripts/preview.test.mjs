@@ -10,6 +10,18 @@ test('public token gate refuses secret tokens and placeholders', () => {
   assert.equal(acceptPublicToken('pk.example'), 'pk.example');
 });
 
+test('preview API can read a public token from the host environment', () => {
+  const previous = process.env.MAPBOX_PUBLIC_TOKEN;
+  process.env.MAPBOX_PUBLIC_TOKEN = 'pk.hosted-example';
+  try {
+    const session = dispatch(new URL('http://127.0.0.1/session.json'));
+    assert.equal(session.body.publicToken, 'pk.hosted-example');
+  } finally {
+    if (previous === undefined) delete process.env.MAPBOX_PUBLIC_TOKEN;
+    else process.env.MAPBOX_PUBLIC_TOKEN = previous;
+  }
+});
+
 test('preview API never puts a secret token in a response', () => {
   const session = dispatch(new URL('http://127.0.0.1/session.json'));
   const status = dispatch(new URL('http://127.0.0.1/status'));

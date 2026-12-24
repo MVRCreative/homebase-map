@@ -55,7 +55,8 @@ export function mountObjectives(options: {
       const response = await fetch('/api/objectives');
       if (response.ok) {
         const body = await response.json() as { objectives?: FeatureCollection };
-        objectives = objectivesFromGeoJSON(body.objectives || EMPTY);
+        const hosted = objectivesFromGeoJSON(body.objectives || EMPTY);
+        objectives = hosted.length ? hosted : objectivesFromGeoJSON(readJson(OBJECTIVE_KEY) as FeatureCollection);
         rememberObjectives();
       } else {
         objectives = objectivesFromGeoJSON(readJson(OBJECTIVE_KEY) as FeatureCollection);

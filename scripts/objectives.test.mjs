@@ -106,6 +106,16 @@ test('objective writes from another device are refused', () => {
   assert.equal(allowedRead.status, 200);
 });
 
+test('the public host can read objectives and cannot write them', () => {
+  const hostedRead = handleLocalApi('GET', '/api/objectives', {}, { hosted: true });
+  assert.equal(hostedRead.status, 200);
+  const hostedWrite = handleLocalApi('PUT', '/api/objectives', { records: [objective] }, { hosted: true });
+  assert.equal(hostedWrite.status, 403);
+  const privateRead = handleLocalApi('GET', '/api/waypoints', {}, { hosted: true });
+  assert.equal(privateRead.status, 200);
+  assert.equal(privateRead.body.waypoints.features.length, 0);
+});
+
 test('restored progress does not keep counting while the page was closed', () => {
   let mission = createMission(objective.id, 1_000);
   mission = applyFix(mission, objective, { latitude: objective.latitude, longitude: objective.longitude, accuracy_m: 4 }, 1_000);
