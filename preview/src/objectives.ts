@@ -64,6 +64,8 @@ export function mountObjectives(options: {
   let tickTimer = 0;
   let screenLock: { release: () => void } | null = null;
   let bannerTimer = 0;
+  let followPlayer = false;
+  let followBound = false;
 
   render();
   paintHudOrClear();
@@ -414,6 +416,7 @@ export function mountObjectives(options: {
       onFix: (fix) => {
         latestFix = fix;
         handleFix();
+        if (followPlayer) followCamera(false);
       },
       onError: (message) => report(message),
     });
@@ -541,6 +544,7 @@ export function mountObjectives(options: {
   }
 
   function endWatch(): void {
+    followPlayer = false;
     stopWatch(watchId);
     watchId = null;
     window.clearInterval(tickTimer);
@@ -563,14 +567,40 @@ export function mountObjectives(options: {
     paintHud(hud, { objective, mission, distanceM, now: Date.now() }, {
       onAbort: requestAbort,
       onNavigate: () => openMaps(objective),
-      onCenter: centerOnPlayer,
+      onCenter: startFollow,
       canCenter: Boolean(latestFix),
+      following: followPlayer,
     });
   }
 
-  function centerOnPlayer(): void {
+  function startFollow(): void {
     if (!latestFix) return;
-    getMap()?.easeTo({ center: [latestFix.longitude, latestFix.latitude], zoom: Math.max(getMap()?.getZoom() || 15, 16), duration: 400 });
+    followPlayer = true;
+    followCamera(true);
+    paintHudOrClear();
+  }
+
+  function stopFollow(): void {
+    if (!followPlayer) return;
+    followPlayer = false;
+    paintHudOrClear();
+  }
+
+  function followCamera(animate: boolean): void {
+    const map = getMap();
+    if (!map || !latestFix) return;
+    const center: [number, number] = [latestFix.longitude, latestFix.latitude];
+    if (animate) map.easeTo({ center, duration: 400 });
+    else map.jumpTo({ center });
+  }
+
+  function bindFollowBreak(map: MapboxMap): void {
+    if (followBound) return;
+    followBound = true;
+    map.on('dragstart', () => stopFollow());
+    map.on('zoomend', () => {
+      if (followPlayer) followCamera(false);
+    });
   }
 
   function openMaps(objective: Objective): void {
@@ -596,6 +626,7 @@ export function mountObjectives(options: {
   function onStyleLoad(): void {
     const map = getMap();
     if (!map) return;
+    bindFollowBreak(map);
     if (!map.getSource(AREAS)) map.addSource(AREAS, { type: 'geojson', data: EMPTY });
     if (!map.getSource(POINTS)) map.addSource(POINTS, { type: 'geojson', data: EMPTY });
     if (!map.getSource(PLAYER)) map.addSource(PLAYER, { type: 'geojson', data: EMPTY });

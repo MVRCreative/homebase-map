@@ -165,7 +165,7 @@ body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-canv
 .group-body { display: grid; gap: 4px; padding: 0 0 8px 22px; }
 .check { display: flex; align-items: center; gap: 8px; }
 .views { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.views button, #export-menu button, .row-actions button, #waypoints button, #objectives button, #coverage button, .editor-actions button, #mission button, #mission-confirm button, #mission-outcome button, #history button {
+.views button, #export-menu button, .row-actions button, #waypoints button, #objectives button, #coverage button, .editor-actions button, #mission-confirm button, #mission-outcome button, #history button {
   background: transparent;
   border: 1px solid var(--line);
   padding: 4px 8px;
@@ -256,6 +256,33 @@ body.crosshair-on .mapboxgl-canvas-container.mapboxgl-interactive .mapboxgl-canv
 #mission-state, #mission-timer, #mission-distance { font-variant-numeric: tabular-nums; }
 #mission-timer { font-size: 20px; letter-spacing: 0.04em; }
 #mission-distance { font-size: 16px; }
+.hud-actions {
+  display: flex;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.hud-actions button {
+  flex: 1;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+}
+.hud-actions .navigate {
+  background: var(--text);
+  color: var(--land);
+}
+.hud-actions .abort {
+  background: var(--emergency);
+  color: var(--land);
+}
+.hud-actions .center[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--land);
+}
 .capture-meter { margin-top: 8px; }
 .capture-track, .level-track {
   height: 6px;

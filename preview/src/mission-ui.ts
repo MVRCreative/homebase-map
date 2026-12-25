@@ -33,6 +33,7 @@ export function paintHud(hud: HTMLElement, model: HudModel, actions: {
   onNavigate: () => void;
   onCenter: () => void;
   canCenter: boolean;
+  following: boolean;
 }): void {
   const { objective, mission, distanceM, now } = model;
   const band = proximityBand(distanceM, objective.radius_m);
@@ -83,11 +84,11 @@ export function paintHud(hud: HTMLElement, model: HudModel, actions: {
   }
 
   const row = document.createElement('div');
-  row.className = 'row-actions';
+  row.className = 'hud-actions';
   row.append(
-    button('Navigate', actions.onNavigate),
-    button('Center', actions.onCenter, !actions.canCenter),
-    button('Abort', actions.onAbort),
+    hudButton('Navigate', actions.onNavigate, 'navigate'),
+    hudButton('Center', actions.onCenter, 'center', { disabled: !actions.canCenter, pressed: actions.following }),
+    hudButton('Abort', actions.onAbort, 'abort'),
   );
   hud.append(row);
 }
@@ -327,6 +328,18 @@ function button(label: string, onClick: () => void, disabled = false): HTMLButto
   el.textContent = label;
   el.disabled = disabled;
   el.addEventListener('click', onClick);
+  return el;
+}
+
+function hudButton(
+  label: string,
+  onClick: () => void,
+  kind: 'navigate' | 'center' | 'abort',
+  options: { disabled?: boolean; pressed?: boolean } = {},
+): HTMLButtonElement {
+  const el = button(label, onClick, Boolean(options.disabled));
+  el.classList.add(kind);
+  if (kind === 'center') el.setAttribute('aria-pressed', options.pressed ? 'true' : 'false');
   return el;
 }
 
